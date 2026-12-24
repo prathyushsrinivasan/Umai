@@ -4,6 +4,10 @@ import { Link } from 'react-router-dom'
 
 import { ApiError } from '../../api/client'
 import { createReview, deleteReview, fetchReviews, updateReview } from '../../api/reviews'
+import { useLanguage } from '../../i18n/useLanguage'
+import { Mascot } from '../ui/Mascot'
+import { SectionHeading } from '../ui/SectionHeading'
+import { Stars } from '../ui/Stars'
 import { LoadingState, ErrorState } from '../ui/States'
 import { StarRatingInput } from '../ui/StarRatingInput'
 import { useAsync } from '../../hooks/useAsync'
@@ -21,6 +25,7 @@ const PAGE_SIZE = 10
 
 export function ReviewSection({ restaurantId, onChanged }: ReviewSectionProps) {
   const { isAuthenticated } = useAuth()
+  const { lang, t } = useLanguage()
   const [reloadToken, setReloadToken] = useState(0)
   // Pages accumulate rather than replace: reviews read as one growing list.
   const [page, setPage] = useState(0)
@@ -59,13 +64,13 @@ export function ReviewSection({ restaurantId, onChanged }: ReviewSectionProps) {
   const hasMore = data ? !data.last : false
 
   return (
-    <section className="mt-8" aria-labelledby="reviews-heading">
-      <h2 id="reviews-heading" className="text-xl font-semibold text-bark-800">
-        レビュー
+    <section aria-labelledby="reviews-heading">
+      <SectionHeading id="reviews-heading" icon="star">
+        {t.reviews.heading}
         {data && data.totalElements > 0 && (
-          <span className="ml-2 text-sm font-normal text-bark-400">{data.totalElements}件</span>
+          <span className="font-sans text-sm text-bark-500 [-webkit-text-stroke:0]">{t.reviews.count(data.totalElements)}</span>
         )}
-      </h2>
+      </SectionHeading>
 
       {isAuthenticated ? (
         <ReviewForm
@@ -74,30 +79,26 @@ export function ReviewSection({ restaurantId, onChanged }: ReviewSectionProps) {
           onChanged={handleChanged}
         />
       ) : (
-        <div className="mt-4 rounded-cozy border border-cream-200 bg-white p-6 text-center shadow-soft">
-          <p className="text-sm text-bark-600">
-            評価や口コミを投稿するにはログインが必要です。
-          </p>
-          <Link
-            to="/login"
-            className="mt-4 inline-block rounded-pill bg-leaf-500 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-leaf-600"
-          >
-            ログイン / 新規登録
+        <div className="card mt-4 flex flex-col items-center gap-x-6 gap-y-4 bg-leaf-50 px-6 py-5 text-center sm:flex-row sm:text-left">
+          <p className="flex-1 text-sm text-bark-600">{t.reviews.signInPrompt}</p>
+          <Link to="/login" state={{ from: { pathname: `/restaurants/${restaurantId}` } }} className="btn btn-primary btn-sm shrink-0">
+            {t.reviews.signInCta}
           </Link>
         </div>
       )}
 
       <div className="mt-6">
-        {loading && reviews.length === 0 && <LoadingState label="レビューを読み込んでいます…" />}
+        {loading && reviews.length === 0 && <LoadingState label={t.reviews.loading} />}
         {error && <ErrorState onRetry={reload} />}
 
         {data && reviews.length === 0 && !loading && (
-          <p className="rounded-cozy border border-cream-200 bg-white p-8 text-center text-sm text-bark-600 shadow-soft">
-            まだレビューがありません
-          </p>
+          <div className="flex flex-col items-center gap-2 py-6 text-sm text-bark-600">
+            <Mascot mood="sleepy" size={64} />
+            {t.reviews.empty}
+          </div>
         )}
 
-        <ul className="space-y-3">
+        <ul className="space-y-4">
           <AnimatePresence initial={false}>
             {reviews.map((review) => (
               <motion.li
@@ -106,18 +107,27 @@ export function ReviewSection({ restaurantId, onChanged }: ReviewSectionProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.25 }}
-                className="rounded-cozy border border-cream-200 bg-white p-5 shadow-soft"
+                className="card p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-bark-800">{review.username}</span>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="hand-drawn font-display grid size-9 shrink-0 place-items-center bg-leaf-100 text-lg leading-none text-leaf-700"
+                    >
+                      {[...review.username][0]?.toUpperCase()}
+                    </span>
+                    <span className="truncate font-medium text-bark-800">{review.username}</span>
                     {review.ownedByCurrentUser && (
                       <span className="rounded-pill bg-leaf-100 px-2.5 py-0.5 text-xs text-leaf-700">
-                        あなた
+                        {t.reviews.you}
                       </span>
                     )}
                   </div>
-                  <Stars rating={review.rating} />
+                  <span>
+                    <Stars rating={review.rating} />
+                    <span className="sr-only">{t.reviews.outOfFive(review.rating)}</span>
+                  </span>
                 </div>
 
                 {review.comment && (
@@ -126,11 +136,11 @@ export function ReviewSection({ restaurantId, onChanged }: ReviewSectionProps) {
                   </p>
                 )}
 
-                <p className="mt-3 text-xs text-bark-400">
+                <p className="mt-3 text-xs text-bark-500">
                   <time dateTime={review.createdAt}>
-                    {new Date(review.createdAt).toLocaleDateString('ja-JP')}
+                    {new Date(review.createdAt).toLocaleDateString(lang === 'ja' ? 'ja-JP' : 'en-GB', { dateStyle: 'medium' })}
                   </time>
-                  {review.updatedAt !== review.createdAt && '（編集済み）'}
+                  {review.updatedAt !== review.createdAt && t.reviews.edited}
                 </p>
               </motion.li>
             ))}
@@ -142,24 +152,13 @@ export function ReviewSection({ restaurantId, onChanged }: ReviewSectionProps) {
             type="button"
             onClick={() => setPage((current) => current + 1)}
             disabled={loading}
-            className="mt-4 w-full cursor-pointer rounded-pill border border-cream-300 bg-white py-2.5 text-sm font-medium text-bark-600 transition-colors hover:border-leaf-300 hover:text-leaf-700 disabled:opacity-60"
+            className="btn btn-secondary mt-5 w-full text-sm"
           >
-            {loading ? '読み込み中…' : `さらに表示（残り${(data?.totalElements ?? 0) - reviews.length}件）`}
+            {loading ? t.states.loading : t.reviews.more((data?.totalElements ?? 0) - reviews.length)}
           </button>
         )}
       </div>
     </section>
-  )
-}
-
-function Stars({ rating }: { rating: number }) {
-  return (
-    <span className="text-apricot-500" aria-label={`5点満点中${rating}点`}>
-      <span aria-hidden="true">{'★'.repeat(rating)}</span>
-      <span aria-hidden="true" className="text-cream-300">
-        {'★'.repeat(5 - rating)}
-      </span>
-    </span>
   )
 }
 
@@ -176,6 +175,7 @@ interface ReviewFormProps {
  * automatically rather than letting them create a duplicate that the API would reject.
  */
 function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps) {
+  const { t } = useLanguage()
   const [rating, setRating] = useState(existingReview?.rating ?? 0)
   const [comment, setComment] = useState(existingReview?.comment ?? '')
   const [error, setError] = useState<string | null>(null)
@@ -195,7 +195,7 @@ function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps
     event.preventDefault()
 
     if (rating < 1) {
-      setError('評価を選択してください。')
+      setError(t.reviews.ratingRequired)
       return
     }
 
@@ -213,7 +213,7 @@ function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps
       onChanged()
     } catch (cause) {
       setError(
-        cause instanceof ApiError ? cause.message : '送信に失敗しました。もう一度お試しください。',
+        cause instanceof ApiError ? cause.message : t.reviews.submitFailed,
       )
     } finally {
       setSubmitting(false)
@@ -233,7 +233,7 @@ function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps
       setEditing(true)
       onChanged()
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : '削除に失敗しました。')
+      setError(cause instanceof ApiError ? cause.message : t.reviews.deleteFailed)
     } finally {
       setSubmitting(false)
     }
@@ -241,27 +241,27 @@ function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps
 
   if (existingReview && !editing) {
     return (
-      <div className="mt-4 rounded-cozy border border-leaf-200 bg-leaf-50 p-5">
-        <p className="text-sm text-bark-600">このお店にはレビューを投稿済みです。</p>
+      <div className="card mt-4 border-leaf-200 bg-leaf-50 p-5">
+        <p className="text-sm text-bark-600">{t.reviews.alreadyReviewed}</p>
         <div className="mt-3 flex gap-3">
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="cursor-pointer rounded-pill bg-white px-5 py-2 text-sm font-medium text-leaf-700 shadow-soft transition-colors hover:bg-cream-50"
+            className="btn btn-secondary btn-sm"
           >
-            編集する
+            {t.reviews.edit}
           </button>
           <button
             type="button"
             onClick={handleDelete}
             disabled={submitting}
-            className="cursor-pointer rounded-pill px-5 py-2 text-sm text-bark-600 transition-colors hover:text-berry-500 disabled:opacity-60"
+            className="btn btn-quiet btn-sm hover:text-berry-700"
           >
-            削除する
+            {t.reviews.remove}
           </button>
         </div>
         {error && (
-          <p role="alert" className="mt-3 text-sm text-berry-500">
+          <p role="alert" className="mt-3 text-sm text-berry-700">
             {error}
           </p>
         )}
@@ -272,10 +272,10 @@ function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-4 rounded-cozy border border-cream-200 bg-white p-6 shadow-soft"
+      className="card mt-4 p-5 sm:p-6"
     >
       <fieldset>
-        <legend className="text-sm font-medium text-bark-600">評価</legend>
+        <legend className="text-sm font-medium text-bark-600">{t.reviews.ratingLabel}</legend>
         <div className="mt-2">
           <StarRatingInput value={rating} onChange={setRating} />
         </div>
@@ -283,7 +283,7 @@ function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps
 
       <div className="mt-5">
         <label htmlFor="comment" className="block text-sm font-medium text-bark-600">
-          口コミ（任意）
+          {t.reviews.commentLabel}
         </label>
         <textarea
           id="comment"
@@ -291,14 +291,14 @@ function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps
           onChange={(event) => setComment(event.target.value)}
           rows={4}
           maxLength={2000}
-          placeholder="感想をどうぞ（任意）"
-          className="mt-1.5 w-full rounded-cozy border border-cream-300 px-4 py-3 text-bark-800 transition-colors placeholder:text-bark-400 focus:border-leaf-400 focus:outline-none focus:ring-3 focus:ring-leaf-100"
+          placeholder={t.reviews.commentPlaceholder}
+          className="field mt-1.5"
         />
-        <p className="mt-1 text-right text-xs text-bark-400">{comment.length} / 2000</p>
+        <p className="mt-1 text-right text-xs text-bark-500">{comment.length} / 2000</p>
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-cozy bg-apricot-300/25 px-4 py-2.5 text-sm text-bark-800">
+        <p role="alert" className="mt-3 hand-drawn bg-apricot-100 px-4 py-2.5 text-sm text-bark-800">
           {error}
         </p>
       )}
@@ -307,18 +307,18 @@ function ReviewForm({ restaurantId, existingReview, onChanged }: ReviewFormProps
         <button
           type="submit"
           disabled={submitting}
-          className="cursor-pointer rounded-pill bg-leaf-500 px-6 py-2.5 text-white shadow-soft transition-colors hover:bg-leaf-600 disabled:cursor-not-allowed disabled:opacity-60"
+          className="btn btn-primary"
         >
-          {submitting ? '送信中…' : existingReview ? '更新する' : '投稿する'}
+          {submitting ? t.reviews.submitting : existingReview ? t.reviews.update : t.reviews.post}
         </button>
 
         {existingReview && (
           <button
             type="button"
             onClick={() => setEditing(false)}
-            className="cursor-pointer rounded-pill px-6 py-2.5 text-bark-600 transition-colors hover:text-bark-800"
+            className="btn btn-quiet"
           >
-            キャンセル
+            {t.reviews.cancel}
           </button>
         )}
       </div>

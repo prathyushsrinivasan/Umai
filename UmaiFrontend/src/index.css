@@ -1,4 +1,7 @@
 @import 'tailwindcss';
+/* Leaflet goes into the base layer so our utilities and overrides win. Unlayered, its
+   `.leaflet-container a` / `p` rules beat every Tailwind class used inside a popup. */
+@import 'leaflet/dist/leaflet.css' layer(base);
 
 /*
  * Umai design tokens.
@@ -15,8 +18,8 @@
   --color-leaf-200: #c4e3bf;
   --color-leaf-300: #9bcf94;
   --color-leaf-400: #6eb565;
-  --color-leaf-500: #4c9a45;
-  --color-leaf-600: #3a7c36;
+  --color-leaf-500: #3f8439; /* white text on this passes AA (4.6:1) */
+  --color-leaf-600: #35712f;
   --color-leaf-700: #30622e;
   --color-leaf-800: #2a4e29;
   --color-leaf-900: #234123;
@@ -27,22 +30,28 @@
   --color-cream-200: #efe9da;
   --color-cream-300: #e0d7c2;
   --color-bark-400: #a89e8c;
+  --color-bark-500: #786f5f; /* quietest shade that is still readable as text */
   --color-bark-600: #6b6355;
   --color-bark-800: #3d382f;
 
   /* Accents for tags and highlights. */
+  --color-apricot-100: #fdebd3;
   --color-apricot-300: #f8c98f;
   --color-apricot-500: #ec9a3c;
+  --color-apricot-700: #8a4a0c;
+  --color-berry-100: #fae3ea;
   --color-berry-500: #c4577a;
+  --color-berry-700: #97395a;
 
   /* Rounded, fluffy geometry. */
   --radius-cozy: 1.25rem;
   --radius-pill: 9999px;
 
-  /* Flat, hand-placed "sticker" shadows — no blur, so they still read as
-     intentional once the sketchy edge filter displaces them. */
-  --shadow-soft: 4px 4px 0 rgb(61 56 47 / 0.35);
-  --shadow-lifted: 7px 7px 0 rgb(61 56 47 / 0.4);
+  /* Flat, hand-placed "sticker" shadows — no blur. Warm and light enough to sit under
+     the crayon outline instead of competing with it. */
+  --shadow-sticker: 2px 2px 0 rgb(107 99 85 / 0.2);
+  --shadow-soft: 3px 4px 0 rgb(107 99 85 / 0.2);
+  --shadow-lifted: 6px 8px 0 rgb(107 99 85 / 0.2);
 
   /* Japanese-first system font stack; no webfont download required. */
   --font-sans:
@@ -64,12 +73,32 @@
     @apply bg-cream-50 text-bark-800 font-sans antialiased;
     /* Japanese text needs a little more line height to stay comfortable. */
     line-height: 1.8;
-    /* A faint scattered doodle tile (little leaves, sprouts, seeds) instead of a flat
-       fill — barely-there (stroke opacity 0.35 baked into the SVG) so it reads as
-       paper texture, not decoration competing with cards or the map. */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23a89e8c' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M22 26c8-10 20-10 26-2-10 4-18 4-26 2Z' opacity='0.35'/%3E%3Cpath d='M112 46c6-8 16-8 21-1-8 3-15 3-21 1Z' opacity='0.35'/%3E%3Cpath d='M38 122c3-6 10-8 15-5' opacity='0.3'/%3E%3Cpath d='M132 118c8 1 12 7 11 13-7-1-11-6-11-13Z' opacity='0.3'/%3E%3Ccircle cx='64' cy='96' r='2.2' fill='%23a89e8c' stroke='none' opacity='0.3'/%3E%3Ccircle cx='140' cy='70' r='1.8' fill='%23a89e8c' stroke='none' opacity='0.3'/%3E%3Ccircle cx='16' cy='90' r='1.8' fill='%23a89e8c' stroke='none' opacity='0.3'/%3E%3C/g%3E%3C/svg%3E");
-    background-repeat: repeat;
-    background-size: 160px 160px;
+    /* A faint scattered doodle tile (leaves, sprouts, bowls, carrots) instead of a flat
+       fill. Kept large and very light so it reads as paper texture: it must never
+       compete with text that sits straight on the page. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Cg fill='none' stroke='%23a89e8c' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' opacity='.19'%3E%3Cpath d='M40 52c9-13 25-13 33-3-12 6-23 6-33 3Zm6-1c8-3 14-4 20-3'/%3E%3Cpath d='M196 34v14m0-8c0-6 5-10 11-10 0 6-5 10-11 10Zm0 2c0-5-4-9-10-9 0 5 4 9 10 9Z'/%3E%3Cpath d='M306 74c-7 8-9 18-6 26 9-3 13-13 6-26Zm0 0c4-6 4-6 7-7m-7 7c-1-6-2-7-4-9'/%3E%3Cpath d='M112 142h34c-1 11-8 17-17 17s-16-6-17-17Zm9-7c-2-4 2-5 0-9m9 9c-2-4 2-5 0-9'/%3E%3Cpath d='M262 172c0-8 6-12 13-12s13 4 13 12c-8 3-18 3-26 0Zm9 2 1 9h7l1-9'/%3E%3Cpath d='M30 218c4-8 13-11 20-7'/%3E%3Cpath d='M196 236c9 1 14 8 12 16-8-1-13-7-12-16Zm3 4 6 8'/%3E%3Cpath d='M96 292c-5-6-13-1-9 6 2 4 6 6 9 9 3-3 7-5 9-9 4-7-4-12-9-6Z'/%3E%3Cpath d='M310 288v14m0-8c0-6 5-10 11-10 0 6-5 10-11 10Zm0 2c0-5-4-9-10-9 0 5 4 9 10 9Z'/%3E%3Cpath d='M214 330c5-6 14-7 20-2'/%3E%3C/g%3E%3Cg fill='%23a89e8c' opacity='.19'%3E%3Ccircle cx='130' cy='66' r='2'/%3E%3Ccircle cx='246' cy='106' r='2.2'/%3E%3Ccircle cx='62' cy='150' r='1.8'/%3E%3Ccircle cx='334' cy='200' r='2'/%3E%3Ccircle cx='150' cy='232' r='1.8'/%3E%3Ccircle cx='258' cy='276' r='2'/%3E%3Ccircle cx='34' cy='322' r='2'/%3E%3Ccircle cx='158' cy='338' r='1.8'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 360px 360px;
+  }
+
+  /* Yomogi ships one thin weight; a hairline stroke gives it the body of a real crayon
+     line, so headings hold their own next to the sans-serif text. */
+  .font-display {
+    -webkit-text-stroke: 0.028em currentColor;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-leaf-400);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-leaf-200);
   }
 
   /* Respect users who prefer reduced motion — animation is decorative here. */
@@ -94,7 +123,196 @@
  * crisp. Two variants, alternated across a grid, stop every card looking identical.
  * Pair with a warm 2px border for the crayon-outline look.
  */
+@layer components {
+  /* Paper card with a crayon outline. */
+  .card {
+    @apply bg-white shadow-soft;
+    border: 2px solid #d5cab4;
+    border-radius: 16px 22px 15px 24px / 22px 15px 24px 16px;
+  }
+
+  /* A card that is itself a link or button: lifts off the paper on hover. */
+  .card-interactive {
+    transition:
+      transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+      box-shadow 0.2s ease-out,
+      border-color 0.2s ease-out;
+  }
+
+  .card-interactive:hover {
+    transform: translate(-1px, -3px) rotate(-0.25deg);
+    border-color: var(--color-leaf-400);
+    box-shadow: var(--shadow-lifted);
+  }
+
+  .card-interactive:active {
+    transform: translate(1px, 1px);
+    box-shadow: var(--shadow-sticker);
+  }
+
+  /* Buttons press down into their own shadow. */
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-pill px-6 py-2.5 text-center font-medium leading-snug;
+    border: 2px solid transparent;
+    transition:
+      transform 0.12s ease-out,
+      box-shadow 0.12s ease-out,
+      background-color 0.15s,
+      border-color 0.15s,
+      color 0.15s;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 transparent;
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .btn-sm {
+    @apply gap-1.5 px-4 py-1.5 text-sm;
+  }
+
+  .btn-primary {
+    @apply bg-leaf-500 text-white;
+    box-shadow: 0 3px 0 var(--color-leaf-800);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    @apply bg-leaf-600;
+  }
+
+  .btn-warm {
+    @apply bg-apricot-300 text-bark-800;
+    box-shadow: 0 3px 0 #d08a3a;
+  }
+
+  .btn-warm:hover:not(:disabled) {
+    background-color: #f6bb74;
+  }
+
+  .btn-secondary {
+    @apply border-cream-300 bg-white text-bark-600;
+    box-shadow: 0 3px 0 var(--color-cream-300);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    @apply border-leaf-300 text-leaf-700;
+    box-shadow: 0 3px 0 var(--color-leaf-300);
+  }
+
+  .btn-quiet {
+    @apply text-bark-600;
+  }
+
+  .btn-quiet:hover:not(:disabled) {
+    @apply bg-cream-100 text-bark-800;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    @apply border-berry-500 text-berry-700;
+    box-shadow: 0 3px 0 var(--color-berry-500);
+  }
+
+  /* Text inputs, selects and textareas. */
+  .field {
+    @apply w-full bg-white px-4 py-2.5 text-bark-800;
+    border: 2px solid var(--color-cream-300);
+    border-radius: 14px 18px 13px 19px / 18px 13px 19px 14px;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+
+  .field:placeholder-shown {
+    text-overflow: ellipsis;
+  }
+
+  .field::placeholder {
+    color: var(--color-bark-500);
+    opacity: 0.85;
+  }
+
+  .field:hover {
+    border-color: var(--color-bark-400);
+  }
+
+  .field:focus {
+    outline: none;
+    border-color: var(--color-leaf-500);
+    box-shadow: 0 0 0 4px var(--color-leaf-100);
+  }
+
+  .field[aria-invalid='true'] {
+    border-color: var(--color-berry-500);
+  }
+
+  .field[aria-invalid='true']:focus {
+    box-shadow: 0 0 0 4px var(--color-berry-100);
+  }
+
+  select.field {
+    appearance: none;
+    cursor: pointer;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6355' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5c2 2.3 4 4.2 6 5.5 2-1.5 4-3.4 6-5.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.8rem center;
+    background-size: 1.1rem;
+  }
+
+  .text-link {
+    @apply cursor-pointer text-leaf-600 underline decoration-leaf-300 decoration-2 underline-offset-4 transition-colors;
+  }
+
+  .text-link:hover {
+    @apply text-leaf-700 decoration-leaf-500;
+  }
+
+  /* Loading placeholders: a soft light sweep, not a hard blink. */
+  .skeleton {
+    border-radius: 9999px;
+    background: linear-gradient(100deg, #efe9da 35%, #f8f5ec 50%, #efe9da 65%) 0 0 / 250% 100%;
+    animation: umai-shimmer 1.6s linear infinite;
+  }
+}
+
+@keyframes umai-shimmer {
+  from {
+    background-position: 125% 0;
+  }
+  to {
+    background-position: -125% 0;
+  }
+}
+
 @layer utilities {
+  /* Small pop when something appears. Replays on mount only. */
+  .animate-rise {
+    animation: umai-rise 0.32s ease-out backwards;
+  }
+
+  .animate-sway {
+    transform-origin: 50% 90%;
+    animation: umai-sway 2.6s ease-in-out infinite;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .thin-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-cream-300) transparent;
+  }
+
   .hand-drawn {
     border-radius: 16px 22px 15px 24px / 22px 15px 24px 16px;
   }
@@ -138,34 +356,126 @@
 }
 
 /*
- * Leaflet overrides — dress the map's popups and selected markers in the same crayon
- * language as the rest of the app (irregular radius, warm border, sticker shadow),
- * instead of Leaflet's default rounded-white-with-soft-shadow bubble.
+ * Leaflet, dressed in the same crayon language as the rest of the app: irregular radii,
+ * warm outlines, sticker shadows.
  */
+.leaflet-container {
+  font: inherit;
+  background: var(--color-cream-100);
+}
+
+/* The stock OSM tiles are loud. Softening them to a paper-map palette lets the diet
+   colours of the pins do the talking. */
+.leaflet-tile-pane {
+  filter: saturate(0.62) sepia(0.14) brightness(1.05) contrast(0.93);
+}
+
 .leaflet-popup-content-wrapper {
   border-radius: 16px 22px 15px 24px / 22px 15px 24px 16px;
   border: 2px solid var(--color-bark-400);
-  box-shadow: 4px 4px 0 rgb(61 56 47 / 0.35);
+  box-shadow: var(--shadow-soft);
   background: var(--color-cream-50);
+  color: var(--color-bark-800);
 }
 
 .leaflet-popup-content {
-  margin: 12px;
+  margin: 10px;
+  font-size: inherit;
+  line-height: 1.6;
+}
+
+.leaflet-popup-content p {
+  margin: 0;
 }
 
 .leaflet-popup-tip {
   border: 2px solid var(--color-bark-400);
-  box-shadow: 4px 4px 0 rgb(61 56 47 / 0.35);
+  box-shadow: none;
+  background: var(--color-cream-50);
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--color-cream-50);
+  color: var(--color-bark-600);
+  font: 600 18px/1 system-ui, sans-serif;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover {
+  background: var(--color-cream-200);
+  color: var(--color-bark-800);
+}
+
+.leaflet-touch .leaflet-bar,
+.leaflet-bar {
+  overflow: hidden;
+  border: 2px solid var(--color-bark-400);
+  border-radius: 14px 17px 13px 18px / 17px 13px 18px 14px;
+  box-shadow: var(--shadow-sticker);
+}
+
+.leaflet-bar a,
+.leaflet-touch .leaflet-bar a {
+  width: 36px;
+  height: 36px;
+  border-bottom-color: var(--color-cream-300);
+  background: var(--color-cream-50);
+  color: var(--color-bark-600);
+  font: 600 20px/36px system-ui, sans-serif;
+}
+
+.leaflet-bar a:hover,
+.leaflet-bar a:focus {
+  background: var(--color-leaf-50);
+  color: var(--color-leaf-700);
+}
+
+.leaflet-bar a.leaflet-disabled {
+  background: var(--color-cream-100);
+  color: var(--color-bark-400);
+}
+
+.leaflet-container .leaflet-control-attribution {
+  padding: 1px 8px;
+  border-top-left-radius: 10px;
+  background: rgb(253 252 247 / 0.88);
+  color: var(--color-bark-600);
+  font-size: 11px;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--color-leaf-600);
 }
 
 /* Every marker gets a soft drop shadow so it lifts off the map tiles. */
 .umai-marker svg {
-  filter: drop-shadow(0 3px 2px rgb(61 56 47 / 0.35));
+  display: block;
+  transform-origin: bottom center;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  filter: drop-shadow(0 2px 1px rgb(61 56 47 / 0.32));
+}
+
+/* Zoomed out, hundreds of full-size pins bury the city; shrink them so density stays
+   readable, and let them grow back as you zoom in. */
+.umai-map-far .umai-marker:not(.umai-marker-selected) svg {
+  transform: scale(0.72);
+}
+
+/* Hovering a pin, or its card in the list, lifts the pin. */
+.umai-marker:not(.umai-marker-selected):hover svg,
+.umai-marker.umai-marker-hover:not(.umai-marker-selected) svg {
+  transform: scale(1.22);
 }
 
 /* The selected map marker pops in and lifts off the map with a stronger shadow. */
 .umai-marker-selected svg {
-  transform-origin: bottom center;
   animation: umai-marker-pop 0.4s ease-out;
   filter: drop-shadow(0 5px 3px rgb(61 56 47 / 0.4));
 }
@@ -179,5 +489,33 @@
   }
   100% {
     transform: scale(1);
+  }
+}
+
+@keyframes umai-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes umai-sway {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes umai-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
   }
 }

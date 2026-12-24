@@ -1,4 +1,4 @@
-import { motion } from 'motion/react'
+import type { ReactNode } from 'react'
 
 interface ChipProps {
   label: string
@@ -6,6 +6,8 @@ interface ChipProps {
   onClick?: () => void
   /** Renders as a static label rather than a control. */
   readOnly?: boolean
+  /** Decoration before the label, e.g. a map-pin colour dot. */
+  leading?: ReactNode
   className?: string
 }
 
@@ -15,27 +17,26 @@ interface ChipProps {
  * Selected state is conveyed by colour *and* `aria-pressed`, so it is not
  * colour-only information.
  */
-export function Chip({ label, selected = false, onClick, readOnly = false, className = '' }: ChipProps) {
-  const base = 'inline-flex items-center rounded-pill px-3.5 py-1.5 text-sm transition-colors'
+export function Chip({ label, selected = false, onClick, readOnly = false, leading, className = '' }: ChipProps) {
+  const base = 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill px-3.5 py-1 text-sm'
 
   if (readOnly) {
-    return <span className={`${base} ${className || 'bg-cream-100 text-bark-600'}`}>{label}</span>
+    return <span className={`${base} ${className || 'bg-cream-200 text-bark-600'}`}>{label}</span>
   }
 
   return (
-    <motion.button
+    <button
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      whileTap={{ scale: 0.96 }}
-      transition={{ duration: 0.15 }}
-      className={`${base} cursor-pointer border ${
+      className={`${base} cursor-pointer border-2 transition duration-150 active:scale-95 ${
         selected
-          ? 'border-leaf-500 bg-leaf-500 font-medium text-white shadow-soft'
-          : 'border-cream-300 bg-white text-bark-600 hover:border-leaf-300 hover:text-leaf-700'
+          ? 'border-leaf-700 bg-leaf-500 text-white shadow-sticker'
+          : 'border-cream-300 bg-white text-bark-600 hover:border-leaf-400 hover:bg-leaf-50 hover:text-leaf-700'
       } ${className}`}
     >
+      {leading}
       {label}
-    </motion.button>
+    </button>
   )
 }

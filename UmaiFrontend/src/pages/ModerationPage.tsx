@@ -11,14 +11,17 @@ import {
 } from '../api/moderation'
 import { ReportsModeration, RestaurantEditor } from '../components/restaurant/ReportsModeration'
 import { Chip } from '../components/ui/Chip'
+import { DietBadge } from '../components/ui/DietBadge'
+import { Icon } from '../components/ui/Icon'
+import { Pagination } from '../components/ui/Pagination'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States'
 import { useAsync } from '../hooks/useAsync'
-import { VEGETARIAN_TYPE_LABELS, VEGETARIAN_TYPE_STYLES } from '../lib/labels'
+import { useLanguage } from '../i18n/useLanguage'
 
-const TABS: Array<{ status: RestaurantStatus; label: string }> = [
-  { status: 'PENDING', label: '承認待ち' },
-  { status: 'PUBLISHED', label: '公開中' },
-  { status: 'REJECTED', label: '却下' },
+const TABS: Array<{ status: RestaurantStatus; ja: string; en: string }> = [
+  { status: 'PENDING', ja: '承認待ち', en: 'Pending' },
+  { status: 'PUBLISHED', ja: '公開中', en: 'Published' },
+  { status: 'REJECTED', ja: '却下', en: 'Rejected' },
 ]
 
 /**
@@ -29,6 +32,8 @@ const TABS: Array<{ status: RestaurantStatus; label: string }> = [
  * unusable setting rather than a safer one.
  */
 export function ModerationPage() {
+  const { lang, t } = useLanguage()
+  const ja = lang === 'ja'
   const [editingId, setEditingId] = useState<number | null>(null)
   const [page, setPage] = useState(0)
   const [status, setStatus] = useState<RestaurantStatus>('PENDING')
@@ -51,23 +56,23 @@ export function ModerationPage() {
       await (action === 'approve' ? approveRestaurant(id) : rejectRestaurant(id))
       setReloadToken((token) => token + 1)
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : '操作に失敗しました。')
+      setError(cause instanceof ApiError ? cause.message : (ja ? '操作に失敗しました。' : 'That did not work. Please try again.'))
     } finally {
       setActioningId(null)
     }
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-5 py-10">
+    <div className="mx-auto max-w-4xl px-4 pt-8 sm:px-5">
       <header>
-        <h1 className="font-display text-3xl text-bark-800">モデレーション</h1>
+        <h1 className="font-display text-3xl text-bark-800">{t.nav.moderation}</h1>
       </header>
 
-      <div role="tablist" aria-label="状態で絞り込み" className="mt-6 flex flex-wrap gap-2">
+      <div role="group" aria-label={ja ? '状態で絞り込み' : 'Filter by status'} className="mt-5 flex flex-wrap gap-2">
         {TABS.map((tab) => (
           <Chip
             key={tab.status}
-            label={tab.label}
+            label={ja ? tab.ja : tab.en}
             selected={status === tab.status}
             onClick={() => { setStatus(tab.status); setPage(0) }}
           />
@@ -75,7 +80,7 @@ export function ModerationPage() {
       </div>
 
       {error && (
-        <p role="alert" className="mt-4 rounded-cozy bg-apricot-300/25 px-4 py-3 text-sm text-bark-800">
+        <p role="alert" className="hand-drawn mt-4 bg-apricot-100 px-4 py-3 text-sm text-bark-800">
           {error}
         </p>
       )}
@@ -86,17 +91,20 @@ export function ModerationPage() {
 
         {queue.data && queue.data.totalElements === 0 && (
           <EmptyState
-            title={status === 'PENDING' ? '承認待ちのお店はありません' : '該当するお店はありません'}
+            title={
+              status === 'PENDING'
+                ? ja ? '承認待ちのお店はありません' : 'Nothing is waiting for approval'
+                : ja ? '該当するお店はありません' : 'No restaurants here'
+            }
             description={
               status === 'PENDING'
-                ? '新しい投稿があるとここに表示されます。'
-                : '別の状態を選択してみてください。'
+                ? ja ? '新しい投稿があるとここに表示されます。' : 'New submissions will show up here.'
+                : ja ? '別の状態を選択してみてください。' : 'Try another status.'
             }
           />
         )}
 
-        {editingId !== null && <RestaurantEditor id={editingId} onSaved={() => { setEditingId(null); setReloadToken(t => t + 1) }} onCancel={() => setEditingId(null)} />}
-        <ul className="space-y-3">
+        <ul className="space-y-4">
           <AnimatePresence initial={false}>
             {queue.data?.content.map((restaurant) => (
               <motion.li
@@ -105,18 +113,12 @@ export function ModerationPage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.2 }}
-                className="rounded-cozy border border-cream-200 bg-white p-5 shadow-soft"
+                className="card p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <span
-                      className={`inline-block rounded-pill px-2.5 py-0.5 text-xs font-medium ${VEGETARIAN_TYPE_STYLES[restaurant.vegetarianType]}`}
-                    >
-                      {VEGETARIAN_TYPE_LABELS[restaurant.vegetarianType]}
-                    </span>
-
-                    <button type="button" className="mt-2 text-sm text-leaf-700 underline" onClick={() => setEditingId(restaurant.id)}>情報を編集 / Edit details</button>
-                    <h2 className="mt-2 font-bold text-bark-800">
+                    <DietBadge type={restaurant.vegetarianType} />
+                    <h2 className="mt-1.5 font-display text-lg leading-snug text-bark-800">
                       <Link
                         to={`/restaurants/${restaurant.id}`}
                         className="transition-colors hover:text-leaf-600"
@@ -135,15 +137,19 @@ export function ModerationPage() {
                     )}
                   </div>
 
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditingId(editingId === restaurant.id ? null : restaurant.id)}>
+                      <Icon name="edit" className="size-4" />
+                      {ja ? '編集' : 'Edit'}
+                    </button>
                     {status !== 'PUBLISHED' && (
                       <button
                         type="button"
                         disabled={actioningId === restaurant.id}
                         onClick={() => act(restaurant.id, 'approve')}
-                        className="cursor-pointer rounded-pill bg-leaf-500 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-leaf-600 disabled:opacity-60"
+                        className="btn btn-primary btn-sm"
                       >
-                        公開する
+                        {ja ? '公開する' : 'Publish'}
                       </button>
                     )}
                     {status !== 'REJECTED' && (
@@ -151,19 +157,22 @@ export function ModerationPage() {
                         type="button"
                         disabled={actioningId === restaurant.id}
                         onClick={() => act(restaurant.id, 'reject')}
-                        className="cursor-pointer rounded-pill border border-cream-300 px-5 py-2 text-sm text-bark-600 transition-colors hover:border-berry-500 hover:text-berry-500 disabled:opacity-60"
+                        className="btn btn-secondary btn-danger btn-sm"
                       >
-                        却下する
+                        {ja ? '却下する' : 'Reject'}
                       </button>
                     )}
                   </div>
                 </div>
+                {editingId === restaurant.id && (
+                  <RestaurantEditor id={editingId} onSaved={() => { setEditingId(null); setReloadToken(t => t + 1) }} onCancel={() => setEditingId(null)} />
+                )}
               </motion.li>
             ))}
           </AnimatePresence>
         </ul>
       </div>
-      {queue.data && queue.data.totalPages > 1 && <div className="mt-4 flex gap-4"><button disabled={page === 0} onClick={() => setPage(p => p - 1)}>前へ / Previous</button><span>{page + 1} / {queue.data.totalPages}</span><button disabled={queue.data.last} onClick={() => setPage(p => p + 1)}>次へ / Next</button></div>}
+      {queue.data && <Pagination page={page} totalPages={queue.data.totalPages} onChange={setPage} />}
       <ReportsModeration />
     </div>
   )

@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { motion } from 'motion/react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
+import { TextField } from '../components/ui/Field'
+import { Icon } from '../components/ui/Icon'
+import { Mascot } from '../components/ui/Mascot'
+import { useLanguage } from '../i18n/useLanguage'
 
 type Mode = 'login' | 'register'
 
@@ -16,6 +19,10 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  // Mochi politely closes its eyes while a password is being typed.
+  const [passwordFocused, setPasswordFocused] = useState(false)
+
+  const { t } = useLanguage()
   const { login, register, isAuthenticated } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -45,7 +52,7 @@ export function LoginPage() {
       setError(
         cause instanceof ApiError
           ? cause.message
-          : '通信に失敗しました。時間をおいてもう一度お試しください。',
+          : t.auth.networkError,
       )
     } finally {
       setSubmitting(false)
@@ -58,27 +65,26 @@ export function LoginPage() {
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: 'easeOut' }}
-      className="mx-auto max-w-md px-5 py-14"
-    >
-      <div className="rounded-cozy border border-cream-200 bg-white p-8 shadow-soft">
+    <div className="mx-auto max-w-md px-4 pt-10 sm:pt-14">
+      {/* Mochi peeks over the top edge of the card. */}
+      <Mascot
+        mood={passwordFocused ? 'sleepy' : 'happy'}
+        size={104}
+        className="relative mx-auto -mb-5 block"
+      />
+      <div className="card relative p-6 sm:p-8">
         <h1 className="font-display text-center text-3xl text-bark-800">
-          {mode === 'login' ? 'ログイン' : '新規登録'}
+          {mode === 'login' ? t.auth.login : t.auth.register}
         </h1>
-        <p className="mt-2 text-center text-sm text-bark-600">
-          {mode === 'login'
-            ? 'アカウントにログインして、評価や口コミを投稿しましょう。'
-            : 'アカウントを作成すると、お店の評価や登録ができます。'}
+        <p className="mt-1 text-balance text-center text-sm text-bark-600">
+          {mode === 'login' ? t.auth.loginIntro : t.auth.registerIntro}
         </p>
 
         {/* Mode switch */}
         <div
           role="tablist"
-          aria-label="ログインまたは新規登録"
-          className="mt-6 grid grid-cols-2 gap-1 rounded-pill bg-cream-100 p-1"
+          aria-label={t.auth.tabsLabel}
+          className="mt-6 grid grid-cols-2 gap-1 rounded-pill bg-cream-200 p-1"
         >
           {(['login', 'register'] as const).map((value) => (
             <button
@@ -87,33 +93,33 @@ export function LoginPage() {
               type="button"
               aria-selected={mode === value}
               onClick={() => switchMode(value)}
-              className={`cursor-pointer rounded-pill py-2 text-sm font-medium transition-colors ${
-                mode === value ? 'bg-white text-leaf-700 shadow-soft' : 'text-bark-600'
+              className={`cursor-pointer rounded-pill py-1.5 text-sm font-medium transition-colors ${
+                mode === value ? 'bg-white text-leaf-700 shadow-sticker' : 'text-bark-600 hover:text-bark-800'
               }`}
             >
-              {value === 'login' ? 'ログイン' : '新規登録'}
+              {t.auth[value]}
             </button>
           ))}
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {mode === 'register' && (
-            <Field
+            <TextField
               id="username"
-              label="ユーザー名"
+              label={t.auth.username}
               value={username}
               onChange={setUsername}
               autoComplete="username"
               required
               minLength={2}
               maxLength={50}
-              hint="2〜50文字。他の利用者に表示されます。"
+              hint={t.auth.usernameHint}
             />
           )}
 
-          <Field
+          <TextField
             id="email"
-            label="メールアドレス"
+            label={t.auth.email}
             type="email"
             value={email}
             onChange={setEmail}
@@ -121,76 +127,39 @@ export function LoginPage() {
             required
           />
 
-          <Field
+          <TextField
             id="password"
-            label="パスワード"
+            label={t.auth.password}
             type="password"
             value={password}
             onChange={setPassword}
+            onFocus={() => setPasswordFocused(true)}
+            onBlur={() => setPasswordFocused(false)}
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             required
             minLength={mode === 'register' ? 8 : undefined}
-            hint={mode === 'register' ? '8文字以上で入力してください。' : undefined}
+            hint={mode === 'register' ? t.auth.passwordHint : undefined}
           />
 
           {error && (
-            <p role="alert" className="rounded-cozy bg-apricot-300/25 px-4 py-3 text-sm text-bark-800">
+            <p role="alert" className="hand-drawn bg-apricot-100 px-4 py-3 text-sm text-bark-800">
               {error}
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full cursor-pointer rounded-pill bg-leaf-500 py-3 text-lg text-white shadow-soft transition-colors hover:bg-leaf-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? '送信中…' : mode === 'login' ? 'ログイン' : 'アカウントを作成'}
+          <button type="submit" disabled={submitting} className="btn btn-primary !mt-6 w-full text-lg">
+            {submitting ? t.auth.submitting : mode === 'login' ? t.auth.login : t.auth.createAccount}
           </button>
         </form>
       </div>
 
-      <p className="mt-6 text-center text-sm text-bark-400">
-        <Link to="/" className="transition-colors hover:text-leaf-600">
-          ← ホームへ戻る
-        </Link>
-      </p>
-    </motion.div>
-  )
-}
-
-interface FieldProps {
-  id: string
-  label: string
-  value: string
-  onChange: (value: string) => void
-  type?: string
-  autoComplete?: string
-  required?: boolean
-  minLength?: number
-  maxLength?: number
-  hint?: string
-}
-
-function Field({ id, label, value, onChange, type = 'text', hint, ...rest }: FieldProps) {
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium text-bark-600">
-        {label}
-      </label>
-      <input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        className="mt-1.5 w-full rounded-cozy border border-cream-300 px-4 py-2.5 text-bark-800 transition-colors focus:border-leaf-400 focus:outline-none focus:ring-3 focus:ring-leaf-100"
-        {...rest}
-      />
-      {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-bark-400">
-          {hint}
-        </p>
-      )}
+      <Link
+        to="/"
+        className="mx-auto mt-6 flex w-fit items-center gap-1 text-sm text-bark-500 transition-colors hover:text-leaf-600"
+      >
+        <Icon name="arrow-right" className="size-3.5 rotate-180" />
+        {t.auth.backHome}
+      </Link>
     </div>
   )
 }

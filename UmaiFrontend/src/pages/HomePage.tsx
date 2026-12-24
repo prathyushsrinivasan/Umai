@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'motion/react'
 import type { Marker as LeafletMarker } from 'leaflet'
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
 import { Link } from 'react-router-dom'
@@ -8,10 +7,13 @@ import { fetchCategories, fetchRestaurantsInBounds, searchRestaurants } from '..
 import { MapBoundsWatcher } from '../components/map/MapBoundsWatcher'
 import { CoverageNotice } from '../components/restaurant/CoverageNotice'
 import { RestaurantPhoto } from '../components/restaurant/RestaurantPhoto'
+import { Chip } from '../components/ui/Chip'
+import { DietBadge } from '../components/ui/DietBadge'
 import { Icon } from '../components/ui/Icon'
 import { Mascot } from '../components/ui/Mascot'
 import { Rating } from '../components/ui/Rating'
-import { EmptyState, ErrorState } from '../components/ui/States'
+import { SearchField } from '../components/ui/SearchField'
+import { EmptyState, ErrorState, RowSkeletonList } from '../components/ui/States'
 import { useAsync } from '../hooks/useAsync'
 import { groupByName } from '../lib/chains'
 import { matchKnownPlace } from '../lib/places'
@@ -23,10 +25,10 @@ import {
   OSM_TILE_URL,
   TOKYO_CENTER,
   TOKYO_DEFAULT_ZOOM,
-  VEGETARIAN_PIN_COLORS,
   markerIcon,
 } from '../lib/leaflet'
-import { FILTERABLE_VEGETARIAN_TYPES, VEGETARIAN_TYPE_STYLES } from '../lib/labels'
+import { FILTERABLE_VEGETARIAN_TYPES } from '../lib/labels'
+import { VEGETARIAN_PIN_COLORS } from '../lib/pinColors'
 import type { Category, MapBounds, RestaurantSummary, VegetarianType } from '../types/restaurant'
 
 /** Keyword search results are capped here — plenty for a results list, no pagination UI. */
@@ -34,6 +36,12 @@ const SEARCH_RESULT_LIMIT = 60
 
 /** Zoom used when focusing a single restaurant from the list or a marker click. */
 const FOCUS_ZOOM = 16
+
+/** Cards shown before "show more". On a phone the list is the page, so it must stay short. */
+const LIST_STEP = 20
+
+/** Below this zoom the whole city is in view, so pins are drawn smaller. */
+const FULL_PIN_ZOOM = 14
 
 /** Pixels to drop the focused pin below centre, leaving room for its popup above it. */
 const POPUP_OFFSET = 120
@@ -53,6 +61,11 @@ const POPUP_OFFSET = 120
 export function HomePage() {
   const { t } = useLanguage()
   const markerRefs = useRef(new Map<number, LeafletMarker>())
+  const mapFrameRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  /** Set when a selection still has to be scrolled to in the list. */
+  const pendingScroll = useRef(false)
+  const scrolledGroups = useRef<unknown>(null)
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null)
   const [bounds, setBounds] = useState<MapBounds | null>(null)
   const [all, setAll] = useState<RestaurantSummary[]>([])
@@ -80,8 +93,30 @@ export function HomePage() {
   // the target. `offset` drops the pin below centre so the popup above it fits.
   const focusRestaurant = useCallback((restaurant: RestaurantSummary) => {
     setSelectedId(restaurant.id)
+    pendingScroll.current = true
     markerRefs.current.get(restaurant.id)?.openPopup()
     setFlyTarget({ lat: restaurant.latitude, lng: restaurant.longitude, zoom: FOCUS_ZOOM, offset: true })
+  }, [])
+
+  // Choosing from the list. On a phone the map sits above the list, out of sight by the
+  // time you tap a card, so bring it back into view.
+  const selectFromList = useCallback((restaurant: RestaurantSummary) => {
+    focusRestaurant(restaurant)
+    const frame = mapFrameRef.current
+    if (frame && frame.getBoundingClientRect().top < 0) {
+      // Instant: a smooth scroll is cut short when the list below reloads mid-way.
+      frame.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+  }, [focusRestaurant])
+
+  // Hovering a card lifts its pin(s). Done on the DOM node: re-rendering a few hundred
+  // markers per mouse move would be far too slow.
+  const highlightPins = useCallback((members: RestaurantSummary[], on: boolean) => {
+    for (const { id } of members) {
+      const marker = markerRefs.current.get(id)
+      marker?.getElement()?.classList.toggle('umai-marker-hover', on)
+      marker?.setZIndexOffset(on ? 1000 : 0)
+    }
   }, [])
 
   // The reset control: back to all of Tokyo, filters cleared.
@@ -177,6 +212,31 @@ export function HomePage() {
   // shows every branch as its own pin.
   const groups = useMemo(() => groupByName(restaurants), [restaurants])
 
+  const [listLimit, setListLimit] = useState(LIST_STEP)
+  useEffect(() => setListLimit(LIST_STEP), [groups])
+  // A pin picked on the map always has its card in the list, however far down it is.
+  const selectedIndex = groups.findIndex((group) => group.members.some((m) => m.id === selectedId))
+  const visibleGroups = groups.slice(0, Math.max(listLimit, selectedIndex + 1))
+
+  // Picking a pin scrolls its card into view, now and again once the list for the new
+  // map position has loaded. Only the list itself scrolls, never the page.
+  useEffect(() => {
+    const list = listRef.current
+    const reloaded = scrolledGroups.current !== groups
+    scrolledGroups.current = groups
+    if (!pendingScroll.current || !list || loading) return
+    // Moving the map to the pin reloads the list, so stay pending until that has arrived.
+    if (reloaded) pendingScroll.current = false
+    const card = list.querySelector<HTMLElement>('[data-selected=true]')
+    if (!card) return
+    const offset = card.getBoundingClientRect().top - list.getBoundingClientRect().top
+    // After a reload, always place it directly: that also cancels a smooth scroll still
+    // running towards where the card was in the old list.
+    if (reloaded || offset < 0 || offset + card.offsetHeight > list.clientHeight) {
+      list.scrollTo({ top: list.scrollTop + offset - 8, behavior: reloaded ? 'instant' : 'smooth' })
+    }
+  }, [groups, selectedId, loading])
+
   const activeFilters = Boolean(searching || diet || category)
   const browseParams = new URLSearchParams()
   if (debouncedKeyword) browseParams.set('keyword', debouncedKeyword)
@@ -184,20 +244,15 @@ export function HomePage() {
   if (category) browseParams.set('categories', category)
   const browseUrl = `/restaurants?${browseParams}`
 
-
   return (
-    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-5">
-      <motion.h1
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: 'easeOut' }}
-        className="flex items-center gap-2 font-display text-2xl text-bark-800 sm:text-3xl"
-      >
-        <Mascot mood="happy" size={40} className="shrink-0 -rotate-6" />
-        {t.home.title}
-      </motion.h1>
-
-      <CoverageNotice />
+    <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-5 sm:pt-6">
+      <header className="flex items-center gap-3">
+        <Mascot mood="happy" size={56} className="shrink-0 -rotate-6" />
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl leading-tight text-bark-800 sm:text-[2rem]">{t.home.title}</h1>
+          <CoverageNotice />
+        </div>
+      </header>
 
       <FilterBar
         keyword={keyword}
@@ -209,24 +264,21 @@ export function HomePage() {
         categories={categories.data ?? []}
       />
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[1fr_380px]">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.985 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.45, ease: 'easeOut' }}
-          className="hand-drawn crayon-frame relative shadow-soft"
-        >
-          <div className="hand-drawn relative overflow-hidden">
+      {/* --map-h is shared so that, side by side, the list ends exactly where the map does. */}
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] items-start gap-6 [--map-h:clamp(300px,48svh,460px)] lg:grid-cols-[minmax(0,1fr)_390px] lg:[--map-h:clamp(480px,calc(100svh-272px),820px)]">
+        <div ref={mapFrameRef} className="hand-drawn crayon-frame relative scroll-mt-20 shadow-soft">
+          <div className="hand-drawn relative isolate overflow-hidden">
             <MapContainer
               center={TOKYO_CENTER}
               zoom={TOKYO_DEFAULT_ZOOM}
               scrollWheelZoom
-              style={{ height: 'min(72vh, 680px)', width: '100%' }}
+              style={{ height: 'var(--map-h)', width: '100%' }}
               aria-label={t.home.mapAriaLabel}
             >
               <TileLayer url={OSM_TILE_URL} attribution={OSM_ATTRIBUTION} />
               <MapFlyer target={flyTarget} />
               <MapBoundsWatcher onBoundsChange={handleBoundsChange} />
+              <PinScaler />
               <MapSearchFitter searching={searching} restaurants={restaurants} />
               {restaurants.map((restaurant) => (
                 <Marker
@@ -246,77 +298,95 @@ export function HomePage() {
                 </Marker>
               ))}
             </MapContainer>
+
+            {/* Reset back to all of Tokyo — overlaid on the map, top-right. */}
+            <button
+              type="button"
+              onClick={resetView}
+              className="hand-drawn font-display absolute right-3 top-3 z-[1000] flex cursor-pointer items-center gap-1.5 border-2 border-bark-400 bg-cream-50 px-3 py-1 text-sm text-bark-800 shadow-sticker transition hover:bg-leaf-50 hover:text-leaf-700 active:scale-95"
+            >
+              <Icon name="map" className="size-4 text-leaf-600" />
+              {t.home.resetMap}
+            </button>
           </div>
+        </div>
 
-          {/* Reset back to all of Tokyo — overlaid on the map, top-right. */}
-          <motion.button
-            type="button"
-            onClick={resetView}
-            whileHover={{ y: -1, rotate: -1 }}
-            whileTap={{ scale: 0.94 }}
-            className="hand-drawn absolute right-4 top-4 z-[1000] flex items-center gap-1.5 border-2 border-bark-400 bg-cream-50 px-3 py-1.5 text-sm font-display text-bark-800 shadow-soft"
-          >
-            <Icon name="map" className="size-4 text-leaf-600" />
-            {t.home.resetMap}
-          </motion.button>
-        </motion.div>
-
-        <aside aria-label={t.home.resultsAriaLabel} className="flex flex-col">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-display text-xl text-bark-800">
-              {searching ? t.home.searchResultsHeading : t.home.resultsHeading}
+        <aside
+          aria-label={t.home.resultsAriaLabel}
+          aria-busy={loading}
+          className="flex min-w-0 flex-col lg:h-[calc(var(--map-h)+16px)]"
+        >
+          <div className="flex items-center justify-between gap-3 pb-2">
+            <h2 className="flex min-w-0 items-baseline gap-2">
+              <span className="font-display truncate text-xl text-bark-800">
+                {searching ? t.home.searchResultsHeading : t.home.resultsHeading}
+              </span>
+              <span className="shrink-0 text-sm font-normal text-bark-500">
+                {loading ? t.home.updating : `${groups.length}${activeFilters ? ` / ${total}` : ''}`}
+              </span>
             </h2>
-            <span className="text-sm text-bark-400">
-              {loading ? t.home.updating : `${groups.length}${activeFilters ? ` / ${total}` : ''}`}
-            </span>
+            <Link to={browseUrl} className="text-link flex shrink-0 items-center gap-1 text-sm font-medium">
+              {t.home.browseAllCta}
+              <Icon name="arrow-right" className="size-3.5" />
+            </Link>
           </div>
-
-          <Link
-            to={browseUrl}
-            className="mt-2 inline-flex w-fit items-center gap-1 rounded-pill border border-cream-300 bg-white px-3.5 py-1.5 text-xs font-medium text-leaf-700 shadow-soft transition-colors hover:border-leaf-300 hover:bg-leaf-50"
-          >
-            {t.home.browseAllCta}
-            <Icon name="arrow-right" className="size-3.5" />
-          </Link>
 
           {truncated && (
-            <p className="mt-2 rounded-cozy bg-apricot-300/25 px-4 py-2.5 text-xs text-bark-800">
-              {t.home.truncatedNotice} <Link to={browseUrl} className="underline">{t.home.browseAllCta}</Link>
-            </p>
+            <p className="hand-drawn mb-2 bg-apricot-100 px-4 py-2 text-xs text-bark-800">{t.home.truncatedNotice}</p>
           )}
 
-          {error && (
-            <div className="mt-3">
-              <ErrorState onRetry={() => setBounds((current) => (current ? { ...current } : null))} />
+          {error && <ErrorState onRetry={() => setBounds((current) => (current ? { ...current } : null))} />}
+
+          {!error && loading && groups.length === 0 && (
+            <div className="min-h-0 overflow-hidden px-1 pt-1">
+              <RowSkeletonList />
             </div>
           )}
 
           {!error && !loading && groups.length === 0 && (
-            <div className="mt-4">
-              <EmptyState
-                title={searching ? t.home.noResultsSearch : activeFilters ? t.home.noResultsFiltered : t.home.noResultsInBounds}
-              />
-            </div>
+            <EmptyState
+              title={searching ? t.home.noResultsSearch : activeFilters ? t.home.noResultsFiltered : t.home.noResultsInBounds}
+            >
+              <button type="button" onClick={resetView} className="btn btn-secondary btn-sm">
+                <Icon name="map" className="size-4" />
+                {t.home.resetMap}
+              </button>
+            </EmptyState>
           )}
 
-          <ul className="mt-3 max-h-[620px] space-y-3 overflow-y-auto p-1.5">
-            {groups.map((group, index) => (
-              <motion.li
-                key={group.representative.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: Math.min(index, 14) * 0.025, ease: 'easeOut' }}
-              >
+          {/* `relative` matters: the cards contain visually-hidden (absolutely positioned)
+              text, which otherwise escapes this scroll area and stretches the whole page. */}
+          {!error && groups.length > 0 && (
+            <ul
+              ref={listRef}
+              className={`thin-scrollbar relative min-h-0 space-y-3 transition-opacity lg:overflow-y-auto lg:overscroll-contain lg:px-1.5 lg:pb-3 lg:pt-1 ${
+                loading ? 'opacity-60' : ''
+              }`}
+            >
+              {visibleGroups.map((group, index) => (
                 <ResultRow
+                  key={group.representative.id}
                   restaurant={group.representative}
                   branchCount={group.members.length}
                   index={index}
                   selected={group.members.some((m) => m.id === selectedId)}
-                  onSelect={() => focusRestaurant(group.representative)}
+                  onSelect={() => selectFromList(group.representative)}
+                  onHover={(on) => highlightPins(group.members, on)}
                 />
-              </motion.li>
-            ))}
-          </ul>
+              ))}
+              {visibleGroups.length < groups.length && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setListLimit(visibleGroups.length + LIST_STEP)}
+                    className="btn btn-secondary btn-sm w-full"
+                  >
+                    {t.home.showMore(groups.length - visibleGroups.length)}
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
         </aside>
       </div>
     </div>
@@ -350,6 +420,20 @@ function MapFlyer({ target }: { target: FlyTarget | null }) {
       map.setView([target.lat, target.lng], target.zoom)
     }
   }, [target, map])
+  return null
+}
+
+/** Marks the map as zoomed out, which shrinks the pins (see `.umai-map-far`). */
+function PinScaler() {
+  const map = useMap()
+  useEffect(() => {
+    const update = () => map.getContainer().classList.toggle('umai-map-far', map.getZoom() < FULL_PIN_ZOOM)
+    update()
+    map.on('zoomend', update)
+    return () => {
+      map.off('zoomend', update)
+    }
+  }, [map])
   return null
 }
 
@@ -392,50 +476,20 @@ interface FilterBarProps {
 function FilterBar({ keyword, onKeyword, diet, onDiet, category, onCategory, categories }: FilterBarProps) {
   const { lang, t } = useLanguage()
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.1, ease: 'easeOut' }}
-      className="mt-4 space-y-3"
-    >
-      <div className="relative max-w-xl">
-        <Icon
-          name="search"
-          className="pointer-events-none absolute left-4 top-1/2 size-4.5 -translate-y-1/2 text-bark-400"
-        />
-        <input
-          type="search"
+    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="flex w-full gap-2.5 lg:w-auto lg:flex-1">
+        <SearchField
           value={keyword}
-          onChange={(event) => onKeyword(event.target.value)}
+          onChange={onKeyword}
           placeholder={t.home.searchPlaceholder}
-          aria-label={t.home.searchAriaLabel}
-          className="w-full rounded-pill border border-cream-300 bg-white py-2.5 pl-11 pr-4 text-bark-800 shadow-soft transition-colors placeholder:text-bark-400 focus:border-leaf-400 focus:outline-none focus:ring-3 focus:ring-leaf-100"
+          label={t.home.searchAriaLabel}
+          className="min-w-0 flex-1"
         />
-      </div>
-
-      {/* Diet chips carry the pin colour as a dot, so they double as the map's legend —
-          no separate key needed. Cuisine collapses into one dropdown, so the whole bar
-          reads as a handful of controls rather than a wall of buttons. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <FilterChip active={diet === null} onClick={() => onDiet(null)}>
-          {t.home.all}
-        </FilterChip>
-        {FILTERABLE_VEGETARIAN_TYPES.map((type) => (
-          <FilterChip
-            key={type}
-            active={diet === type}
-            dotColor={VEGETARIAN_PIN_COLORS[type]}
-            onClick={() => onDiet(diet === type ? null : type)}
-          >
-            {t.vegetarianType[type]}
-          </FilterChip>
-        ))}
-
         <select
           value={category ?? ''}
           onChange={(event) => onCategory(event.target.value || null)}
           aria-label={t.home.categoryAriaLabel}
-          className="cursor-pointer rounded-pill border border-cream-300 bg-white py-1.5 pl-3.5 pr-8 text-sm text-bark-600 shadow-soft transition-colors hover:border-leaf-300 focus:border-leaf-400 focus:outline-none focus:ring-3 focus:ring-leaf-100"
+          className="field w-auto shrink-0 shadow-sticker"
         >
           <option value="">{t.home.categoryAll}</option>
           {categories.map((c) => (
@@ -445,72 +499,61 @@ function FilterBar({ keyword, onKeyword, diet, onDiet, category, onCategory, cat
           ))}
         </select>
       </div>
-    </motion.div>
-  )
-}
 
-function FilterChip({
-  active,
-  onClick,
-  children,
-  dotColor,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-  dotColor?: string
-}) {
-  return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      whileHover={{ y: -1 }}
-      whileTap={{ scale: 0.92 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-      className={`flex cursor-pointer items-center gap-1.5 rounded-pill border px-3.5 py-1.5 text-sm ${
-        active
-          ? 'border-leaf-500 bg-leaf-500 font-medium text-white'
-          : 'border-cream-300 bg-white text-bark-600 hover:border-leaf-300 hover:text-leaf-700'
-      }`}
-    >
-      {dotColor && (
-        <span
-          aria-hidden="true"
-          className="size-2.5 rounded-full ring-2 ring-white/60"
-          style={{ backgroundColor: dotColor }}
-        />
-      )}
-      {children}
-    </motion.button>
+      {/* Diet chips carry the pin colour as a dot, so they double as the map's legend —
+          no separate key needed. On a phone they scroll sideways in one row. */}
+      <div className="no-scrollbar -mx-4 flex max-w-[100vw] items-center gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        <Chip label={t.home.all} selected={diet === null} onClick={() => onDiet(null)} />
+        {FILTERABLE_VEGETARIAN_TYPES.map((type) => (
+          <Chip
+            key={type}
+            label={t.vegetarianType[type]}
+            selected={diet === type}
+            onClick={() => onDiet(diet === type ? null : type)}
+            leading={
+              <span
+                aria-hidden="true"
+                className="size-2.5 rounded-full ring-2 ring-white/70"
+                style={{ backgroundColor: VEGETARIAN_PIN_COLORS[type] }}
+              />
+            }
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 
 function ResultRow({
   restaurant,
   branchCount,
-  index = 0,
+  index,
   selected,
   onSelect,
+  onHover,
 }: {
   restaurant: RestaurantSummary
   branchCount: number
-  index?: number
+  index: number
   selected: boolean
   onSelect: () => void
+  onHover: (on: boolean) => void
 }) {
   const { lang, t } = useLanguage()
   const name = useRomanized(restaurant.name)
+  const meta = [
+    restaurant.area && areaLabel(restaurant.area, lang),
+    restaurant.categories.map((c) => categoryLabel(c, lang)).join('・'),
+  ].filter(Boolean)
+
   return (
-    <motion.button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      whileHover={{ y: -3, rotate: index % 2 === 0 ? -0.6 : 0.6 }}
-      whileTap={{ scale: 0.98 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 22 }}
-      className={`flex w-full gap-3 overflow-hidden p-2.5 text-left ${index % 2 === 0 ? 'hand-drawn' : 'hand-drawn-alt'} border-2 bg-white shadow-soft transition-colors ${
-        selected ? 'border-leaf-400 ring-2 ring-leaf-100' : 'border-cream-200 hover:border-leaf-300'
+    <li
+      data-selected={selected}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+      style={{ animationDelay: `${Math.min(index, 10) * 25}ms` }}
+      className={`card card-interactive animate-rise relative flex gap-3 p-2.5 ${index % 2 ? 'hand-drawn-alt' : ''} ${
+        selected ? 'border-leaf-500 bg-leaf-50 ring-4 ring-leaf-100' : ''
       }`}
     >
       <RestaurantPhoto
@@ -522,23 +565,22 @@ function ResultRow({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className={`inline-block w-fit rounded-pill px-2.5 py-0.5 text-xs font-medium ${VEGETARIAN_TYPE_STYLES[restaurant.vegetarianType]}`}>
-            {t.vegetarianType[restaurant.vegetarianType]}
-          </span>
+          <DietBadge type={restaurant.vegetarianType} />
           {branchCount > 1 && (
-            <span className="rounded-pill bg-apricot-300/40 px-2 py-0.5 text-[11px] font-medium text-bark-600">
-              {t.home.branches(branchCount)}
-            </span>
+            <span className="text-xs text-bark-500">{t.home.branches(branchCount)}</span>
           )}
         </div>
-        <span className="mt-1.5 block truncate font-display text-[15px] text-bark-800">{name}</span>
-        {restaurant.area && (
-          <span className="mt-1 flex items-center gap-1 text-xs text-bark-400">
-            <Icon name="pin" className="size-3.5 shrink-0" />
-            <span className="truncate">{areaLabel(restaurant.area, lang)}</span>
-          </span>
-        )}
-        <div className="mt-auto flex items-center justify-between gap-2 pt-1.5">
+        {/* The button's hit area covers the whole card; the details link sits above it. */}
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-pressed={selected}
+          className="mt-1 cursor-pointer truncate text-left font-display text-base text-bark-800 after:absolute after:inset-0"
+        >
+          {name}
+        </button>
+        {meta.length > 0 && <p className="truncate text-xs text-bark-500">{meta.join(' · ')}</p>}
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1">
           <Rating
             averageRating={restaurant.averageRating}
             reviewCount={restaurant.reviewCount}
@@ -547,16 +589,15 @@ function ResultRow({
           />
           <Link
             to={`/restaurants/${restaurant.id}`}
-            onClick={(event) => event.stopPropagation()}
-            aria-label={`${name}${t.home.detailCta}`}
-            className="flex shrink-0 items-center gap-1 rounded-pill bg-leaf-50 px-2.5 py-1 text-xs font-medium text-leaf-700 transition-colors hover:bg-leaf-100"
+            aria-label={`${name} ${t.home.detailCta}`}
+            className="relative z-10 flex shrink-0 items-center gap-1 rounded-pill bg-leaf-100 px-3 py-1 text-xs font-medium text-leaf-700 transition-colors hover:bg-leaf-500 hover:text-white"
           >
             {t.home.detailCta}
             <Icon name="arrow-right" className="size-3.5" />
           </Link>
         </div>
       </div>
-    </motion.button>
+    </li>
   )
 }
 
@@ -564,40 +605,29 @@ function MarkerPreview({ restaurant }: { restaurant: RestaurantSummary }) {
   const { lang, t } = useLanguage()
   const name = useRomanized(restaurant.name)
   return (
-    <div className="w-48 space-y-2">
-      <div className="hand-drawn relative overflow-hidden">
-        <RestaurantPhoto
-          imageUrl={restaurant.imageUrl}
-          name={restaurant.name}
-          categories={restaurant.categories}
-          className="h-24 w-full"
-        />
-        <span className={`absolute left-1.5 top-1.5 rounded-pill px-2 py-0.5 text-[11px] font-medium shadow-soft ${VEGETARIAN_TYPE_STYLES[restaurant.vegetarianType]}`}>
-          {t.vegetarianType[restaurant.vegetarianType]}
-        </span>
-      </div>
-
-      <div className="flex items-start gap-1.5">
-        <Mascot mood="happy" size={26} className="mt-0.5 shrink-0 -rotate-6" />
-        <p className="font-display text-[15px] leading-snug text-bark-800">{name}</p>
-      </div>
-
+    <div className="w-52">
+      <RestaurantPhoto
+        imageUrl={restaurant.imageUrl}
+        name={restaurant.name}
+        categories={restaurant.categories}
+        className="hand-drawn h-26 w-full"
+      />
+      <DietBadge type={restaurant.vegetarianType} className="mt-2.5" />
+      <p className="font-display mt-1 text-lg leading-snug text-bark-800">{name}</p>
       {restaurant.categories.length > 0 && (
-        <p className="text-xs text-bark-600">
+        <p className="text-xs text-bark-500">
           {restaurant.categories.map((c) => categoryLabel(c, lang)).join('・')}
         </p>
       )}
-      <Rating
-        averageRating={restaurant.averageRating}
-        reviewCount={restaurant.reviewCount}
-        googleRating={restaurant.googleRating}
-        googleRatingCount={restaurant.googleRatingCount}
-      />
-
-      <Link
-        to={`/restaurants/${restaurant.id}`}
-        className="flex items-center justify-center gap-1 rounded-pill bg-apricot-300 px-4 py-2 text-sm font-medium text-bark-800 shadow-soft transition-colors hover:bg-apricot-500 hover:text-white"
-      >
+      <div className="mt-1">
+        <Rating
+          averageRating={restaurant.averageRating}
+          reviewCount={restaurant.reviewCount}
+          googleRating={restaurant.googleRating}
+          googleRatingCount={restaurant.googleRatingCount}
+        />
+      </div>
+      <Link to={`/restaurants/${restaurant.id}`} className="btn btn-warm btn-sm mb-1 mt-3 w-full">
         {t.home.markerCta}
         <Icon name="arrow-right" className="size-4" />
       </Link>

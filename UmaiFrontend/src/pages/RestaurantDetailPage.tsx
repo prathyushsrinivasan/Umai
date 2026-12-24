@@ -1,5 +1,4 @@
 import { useCallback } from 'react'
-import { motion } from 'motion/react'
 import { Link, useParams } from 'react-router-dom'
 
 import { fetchRestaurant, searchRestaurants } from '../api/restaurants'
@@ -9,15 +8,18 @@ import { RestaurantPhoto } from '../components/restaurant/RestaurantPhoto'
 import { ReviewSection } from '../components/restaurant/ReviewSection'
 import { RestaurantDataInfo } from '../components/restaurant/RestaurantDataInfo'
 import { Chip } from '../components/ui/Chip'
-import { Icon } from '../components/ui/Icon'
+import { DietBadge } from '../components/ui/DietBadge'
+import { Icon, type IconName } from '../components/ui/Icon'
 import { Mascot } from '../components/ui/Mascot'
 import { Rating } from '../components/ui/Rating'
+import { SectionHeading } from '../components/ui/SectionHeading'
 import { ErrorState, LoadingState } from '../components/ui/States'
 import { useAsync } from '../hooks/useAsync'
 import { areaLabel, categoryLabel, tagLabel } from '../i18n/dataLabels'
 import { useLanguage } from '../i18n/useLanguage'
 import { useRomanized } from '../i18n/useRomanized'
-import { VEGETARIAN_TYPE_STYLES } from '../lib/labels'
+import { formatDistance } from '../lib/geo'
+import { formatOpeningHours } from '../lib/openingHours'
 
 /**
  * 店舗詳細 — everything known about one restaurant.
@@ -34,7 +36,9 @@ export function RestaurantDetailPage() {
     (signal: AbortSignal) => fetchRestaurant(restaurantId, signal),
     [restaurantId],
   )
-  const { data: restaurant, loading, error, reload } = useAsync(load)
+  const { data, loading, error, reload } = useAsync(load)
+  // Moving between branches keeps this page mounted; never show the previous one's facts.
+  const restaurant = data?.id === restaurantId ? data : null
 
   // Other branches of the same-named chain, so a chain's page can point to its other
   // locations. Runs once the restaurant (and thus its name) is known.
@@ -54,15 +58,19 @@ export function RestaurantDetailPage() {
   const name = useRomanized(restaurant?.name ?? null)
   const address = useRomanized(restaurant?.address ?? null)
   const description = useRomanized(restaurant?.description ?? null)
-  const openingHours = useRomanized(restaurant?.openingHours ?? null)
+  const readableHours = restaurant?.openingHours ? formatOpeningHours(restaurant.openingHours, lang) : null
+  const romanizedHours = useRomanized(readableHours ? null : (restaurant?.openingHours ?? null))
+  const openingHours = readableHours ?? romanizedHours
 
   if (!Number.isFinite(restaurantId)) {
     return <NotFound />
   }
 
-  if (loading) return <LoadingState label={t.detailPage.loadingLabel} />
+  // Only the first load replaces the page. A reload after posting a review refreshes the
+  // rating in place instead of tearing down the form the visitor is looking at.
+  if (loading && !restaurant) return <LoadingState label={t.detailPage.loadingLabel} />
 
-  if (error) {
+  if (error && !restaurant) {
     if (error instanceof ApiError && error.status === 404) return <NotFound />
     return (
       <div className="mx-auto max-w-3xl px-5 py-16">
@@ -74,222 +82,213 @@ export function RestaurantDetailPage() {
   if (!restaurant) return null
 
   const hasContactInfo = Boolean(restaurant.phone || restaurant.websiteUrl || restaurant.openingHours)
+  const hasInfo = Boolean(hasContactInfo || restaurant.area || address || restaurant.priceRange)
 
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, ease: 'easeOut' }}
-      className="mx-auto max-w-4xl px-5 py-8"
-    >
-      <nav aria-label={t.detailPage.breadcrumbAriaLabel} className="text-sm text-bark-400">
-        <Link to="/" className="transition-colors hover:text-leaf-600">
+    <article className="mx-auto max-w-6xl px-4 pt-6 sm:px-5 sm:pt-8">
+      <nav aria-label={t.detailPage.breadcrumbAriaLabel} className="flex items-center gap-2 text-sm text-bark-500">
+        <Link to="/" className="shrink-0 transition-colors hover:text-leaf-600">
           {t.detailPage.breadcrumbHome}
         </Link>
-        <span aria-hidden="true" className="mx-2">
-          /
-        </span>
-        <span className="text-bark-600">{name}</span>
+        <span aria-hidden="true">/</span>
+        <span className="truncate text-bark-600">{name}</span>
       </nav>
 
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.45, ease: 'easeOut' }}
-        className="hand-drawn crayon-border relative mt-4 overflow-hidden shadow-soft"
-      >
+      <div className="hand-drawn crayon-border mt-4 overflow-hidden shadow-soft">
         <RestaurantPhoto
           imageUrl={restaurant.imageUrl}
           name={restaurant.name}
           categories={restaurant.categories}
-          className="h-52 w-full sm:h-72"
+          banner
+          className={`w-full ${restaurant.imageUrl ? 'h-56 sm:h-80' : 'h-44 sm:h-60'}`}
         />
-        <span
-          className={`absolute left-3 top-3 rounded-pill px-3.5 py-1.5 text-sm font-medium shadow-soft ${VEGETARIAN_TYPE_STYLES[restaurant.vegetarianType]}`}
-        >
-          {t.vegetarianType[restaurant.vegetarianType]}
-        </span>
-      </motion.div>
+      </div>
 
-      <header className="mt-6">
-        <div className="flex items-start gap-3">
-          <motion.div
-            initial={{ scale: 0, rotate: -20 }}
-            animate={{ scale: 1, rotate: -8 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 15, delay: 0.15 }}
-            className="shrink-0"
-          >
-            <Mascot mood="happy" size={52} />
-          </motion.div>
-          <h1 className="font-display text-3xl text-bark-800 sm:text-4xl">{name}</h1>
-        </div>
-
-        {restaurant.categories.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {restaurant.categories.map((category) => (
-              <Chip key={category.id} label={categoryLabel(category, lang)} readOnly />
-            ))}
+      {/* Reading order is title, facts, map, reviews. On a wide screen the facts move to a
+          side column that stays in view while the reviews scroll. */}
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr]">
+        <header>
+          <DietBadge type={restaurant.vegetarianType} size="md" />
+          <div className="mt-2 flex items-center gap-3">
+            <Mascot mood="happy" size={56} className="shrink-0 -rotate-6" />
+            <h1 className="font-display min-w-0 text-3xl leading-tight break-words text-bark-800 sm:text-4xl">{name}</h1>
           </div>
-        )}
 
-        <div className="mt-3">
-          <Rating
-            averageRating={restaurant.averageRating}
-            reviewCount={restaurant.reviewCount}
-            googleRating={restaurant.googleRating}
-            googleRatingCount={restaurant.googleRatingCount}
-            size="md"
-          />
-        </div>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Rating
+              averageRating={restaurant.averageRating}
+              reviewCount={restaurant.reviewCount}
+              googleRating={restaurant.googleRating}
+              googleRatingCount={restaurant.googleRatingCount}
+              size="md"
+            />
+            {restaurant.categories.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {restaurant.categories.map((category) => (
+                  <Chip key={category.id} label={categoryLabel(category, lang)} readOnly />
+                ))}
+              </div>
+            )}
+          </div>
 
-        {restaurant.googlePlaceId && (
-          <a
-            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.name)}&query_place_id=${restaurant.googlePlaceId}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex items-center gap-2 rounded-pill bg-apricot-300 px-4 py-2 text-sm font-medium text-bark-800 shadow-soft transition-colors hover:bg-apricot-500 hover:text-white"
-          >
-            <Icon name="plate" className="size-4" />
-            {t.detailPage.menuOnGoogle}
-            <Icon name="arrow-right" className="size-3.5" />
-          </a>
-        )}
-      </header>
+          {description && <p className="mt-5 max-w-[65ch] text-bark-600">{description}</p>}
 
-      {description && <p className="mt-6 leading-relaxed text-bark-600">{description}</p>}
+          {restaurant.tags.length > 0 && (
+            <section className="mt-5" aria-labelledby="tags-heading">
+              <h2 id="tags-heading" className="sr-only">
+                {t.detailPage.tagsHeading}
+              </h2>
+              <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-bark-600">
+                {restaurant.tags.map((tag) => (
+                  <li key={tag.id} className="flex items-center gap-1.5">
+                    <Icon name="check" className="size-4 text-leaf-500" strokeWidth={2.6} />
+                    {tagLabel(tag, lang)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-      {restaurant.tags.length > 0 && (
-        <section className="mt-6" aria-labelledby="tags-heading">
-          <h2 id="tags-heading" className="sr-only">
-            {t.detailPage.tagsHeading}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {restaurant.tags.map((tag) => (
-              <Chip
-                key={tag.id}
-                label={tagLabel(tag, lang)}
-                readOnly
-                className="bg-leaf-50 text-leaf-700"
+          {restaurant.googlePlaceId && (
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.name)}&query_place_id=${restaurant.googlePlaceId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-warm mt-6 text-sm"
+            >
+              <Icon name="plate" className="size-4.5" />
+              {t.detailPage.menuOnGoogle}
+              <Icon name="arrow-right" className="size-4" />
+            </a>
+          )}
+        </header>
+
+        <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="lg:sticky lg:top-24">
+            <section aria-labelledby="info-heading">
+              <SectionHeading id="info-heading" icon="info">{t.detailPage.info}</SectionHeading>
+
+              {hasInfo && (
+                <dl className="card mt-4 divide-y-2 divide-cream-100 px-5 py-1">
+                  {restaurant.area && <InfoRow icon="map" label={t.detailPage.area} value={areaLabel(restaurant.area, lang)} />}
+                  {address && <InfoRow icon="pin" label={t.detailPage.address} value={address} />}
+                  {openingHours && <InfoRow icon="clock" label={t.detailPage.hours} value={openingHours} />}
+                  {restaurant.priceRange && (
+                    <InfoRow icon="yen" label={t.detailPage.price} value={t.priceRange[restaurant.priceRange]} />
+                  )}
+                  {restaurant.phone && (
+                    <InfoRow
+                      icon="phone"
+                      label={t.detailPage.phone}
+                      value={
+                        <a href={`tel:${restaurant.phone}`} className="text-link">
+                          {restaurant.phone}
+                        </a>
+                      }
+                    />
+                  )}
+                  {restaurant.websiteUrl && (
+                    <InfoRow
+                      icon="globe"
+                      label={t.detailPage.website}
+                      value={
+                        <a
+                          href={restaurant.websiteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-link break-all"
+                        >
+                          {restaurant.websiteUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
+                        </a>
+                      }
+                    />
+                  )}
+                </dl>
+              )}
+
+              {!hasContactInfo && (
+                <p className="mt-3 text-sm text-bark-500">{t.detailPage.noContactInfo}</p>
+              )}
+            </section>
+
+            <RestaurantDataInfo key={restaurant.id} restaurant={restaurant} />
+
+            {restaurant.source === 'SEED' && (
+              <p className="hand-drawn mt-4 bg-apricot-100 px-4 py-3 text-xs text-bark-600">
+                {t.detailPage.seedNotice}
+              </p>
+            )}
+          </div>
+        </aside>
+
+        <div className="min-w-0 space-y-10">
+          <section aria-labelledby="map-heading">
+            <SectionHeading id="map-heading" icon="pin">{t.detailPage.mapHeading}</SectionHeading>
+            <div className="hand-drawn-alt crayon-border relative isolate mt-4 overflow-hidden shadow-soft">
+              <RestaurantMiniMap
+                latitude={restaurant.latitude}
+                longitude={restaurant.longitude}
+                name={name ?? restaurant.name}
+                vegetarianType={restaurant.vegetarianType}
+                height={320}
+                branches={(branches.data ?? []).map((b) => ({
+                  id: b.id,
+                  latitude: b.latitude,
+                  longitude: b.longitude,
+                  name: b.name,
+                  vegetarianType: b.vegetarianType,
+                }))}
               />
-            ))}
-          </div>
-        </section>
-      )}
+            </div>
 
-      <section className="mt-8" aria-labelledby="info-heading">
-        <h2 id="info-heading" className="font-display inline-flex items-center gap-2 text-xl text-bark-800 crayon-underline">
-          <Icon name="plate" className="size-5 text-leaf-500" />
-          {t.detailPage.info}
-        </h2>
+            {branches.data && branches.data.length > 0 && (
+              <div className="mt-5">
+                <h3 className="font-display text-lg text-bark-800">
+                  {t.detailPage.branchesHeading(branches.data.length)}
+                </h3>
+                <ul className="mt-2 flex flex-wrap gap-2.5">
+                  {branches.data.map((branch) => (
+                    <li key={branch.id} className="max-w-full">
+                      <Link
+                        to={`/restaurants/${branch.id}`}
+                        className="card card-interactive flex items-center gap-1.5 px-3 py-1.5 text-sm text-bark-600 hover:text-leaf-700"
+                      >
+                        <Icon name="pin" className="size-4 shrink-0 text-berry-500" />
+                        <span className="truncate">
+                          {branch.area ? areaLabel(branch.area, lang) : (branch.address ?? branch.name)}
+                        </span>
+                        <span className="shrink-0 text-xs text-bark-500">{formatDistance(restaurant, branch)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
 
-        <dl className="hand-drawn crayon-border mt-4 divide-y divide-cream-200 overflow-hidden bg-white shadow-soft">
-          {restaurant.area && <InfoRow label={t.detailPage.area} value={areaLabel(restaurant.area, lang)} />}
-          {address && <InfoRow label={t.detailPage.address} value={address} />}
-          {openingHours && <InfoRow label={t.detailPage.hours} value={openingHours} multiline />}
-          {restaurant.priceRange && (
-            <InfoRow label={t.detailPage.price} value={t.priceRange[restaurant.priceRange]} />
-          )}
-          {restaurant.phone && (
-            <InfoRow
-              label={t.detailPage.phone}
-              value={
-                <a href={`tel:${restaurant.phone}`} className="text-leaf-600 hover:underline">
-                  {restaurant.phone}
-                </a>
-              }
-            />
-          )}
-          {restaurant.websiteUrl && (
-            <InfoRow
-              label={t.detailPage.website}
-              value={
-                <a
-                  href={restaurant.websiteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="break-all text-leaf-600 hover:underline"
-                >
-                  {restaurant.websiteUrl}
-                </a>
-              }
-            />
-          )}
-        </dl>
-
-        {!hasContactInfo && (
-          <p className="mt-3 text-sm text-bark-400">{t.detailPage.noContactInfo}</p>
-        )}
-      </section>
-
-      <section className="mt-8" aria-labelledby="map-heading">
-        <h2 id="map-heading" className="font-display inline-flex items-center gap-2 text-xl text-bark-800 crayon-underline">
-          <Icon name="pin" className="size-5 text-berry-500" />
-          {t.detailPage.mapHeading}
-        </h2>
-        <div className="hand-drawn-alt crayon-border mt-4 overflow-hidden shadow-soft">
-          <RestaurantMiniMap
-            latitude={restaurant.latitude}
-            longitude={restaurant.longitude}
-            name={name ?? restaurant.name}
-            vegetarianType={restaurant.vegetarianType}
-            branches={(branches.data ?? []).map((b) => ({
-              id: b.id,
-              latitude: b.latitude,
-              longitude: b.longitude,
-              name: b.name,
-              vegetarianType: b.vegetarianType,
-            }))}
-          />
+          {/* Reloading the restaurant after a review change refreshes the aggregate
+              rating in the header, which is derived from review data. */}
+          <ReviewSection restaurantId={restaurant.id} onChanged={reload} />
         </div>
-
-        {branches.data && branches.data.length > 0 && (
-          <div className="mt-4">
-            <h3 className="font-display text-base text-bark-800">
-              {t.detailPage.branchesHeading(branches.data.length)}
-            </h3>
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {branches.data.map((branch) => (
-                <li key={branch.id}>
-                  <Link
-                    to={`/restaurants/${branch.id}`}
-                    className="hand-drawn inline-flex items-center gap-1.5 border-2 border-cream-200 bg-white px-3 py-1.5 text-sm text-bark-600 shadow-soft transition-colors hover:border-leaf-300 hover:text-leaf-700"
-                  >
-                    <Icon name="pin" className="size-3.5 text-berry-500" />
-                    {branch.area ? areaLabel(branch.area, lang) : (branch.address ?? branch.name)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
-
-      <RestaurantDataInfo key={restaurant.id} restaurant={restaurant} />
-
-      {/* Reloading the restaurant after a review change refreshes the aggregate
-          rating in the header, which is derived from review data. */}
-      <ReviewSection restaurantId={restaurant.id} onChanged={reload} />
-
-      {restaurant.source === 'SEED' && (
-        <p className="mt-8 rounded-cozy bg-cream-100 px-4 py-3 text-xs text-bark-400">
-          {t.detailPage.seedNotice}
-        </p>
-      )}
-    </motion.article>
+      </div>
+    </article>
   )
 }
 
 interface InfoRowProps {
+  icon: IconName
   label: string
   value: React.ReactNode
-  multiline?: boolean
 }
 
-function InfoRow({ label, value, multiline = false }: InfoRowProps) {
+function InfoRow({ icon, label, value }: InfoRowProps) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-3 px-5 py-4 sm:grid-cols-[8rem_1fr]">
-      <dt className="text-sm text-bark-400">{label}</dt>
-      <dd className={`text-sm text-bark-800 ${multiline ? 'whitespace-pre-line' : ''}`}>{value}</dd>
+    <div className="grid grid-cols-[1.25rem_1fr] gap-x-3 py-3">
+      <Icon name={icon} className="mt-0.5 size-5 text-leaf-500" />
+      <div className="min-w-0">
+        <dt className="text-xs text-bark-500">{label}</dt>
+        <dd className="whitespace-pre-line break-words text-sm text-bark-800">{value}</dd>
+      </div>
     </div>
   )
 }
@@ -297,13 +296,13 @@ function InfoRow({ label, value, multiline = false }: InfoRowProps) {
 function NotFound() {
   const { t } = useLanguage()
   return (
-    <div className="mx-auto max-w-xl px-5 py-24 text-center">
-      <Mascot mood="crying" size={72} className="mx-auto" />
-      <h1 className="font-display mt-4 text-2xl text-bark-800">{t.detailPage.notFoundTitle}</h1>
+    <div className="mx-auto max-w-xl px-5 pt-20 text-center">
+      <Mascot mood="crying" size={104} className="mx-auto" />
+      <h1 className="font-display mt-4 text-3xl text-bark-800">{t.detailPage.notFoundTitle}</h1>
       <p className="mt-3 text-bark-600">{t.detailPage.notFoundBody}</p>
       <Link
         to="/"
-        className="mt-8 inline-block rounded-pill bg-leaf-500 px-6 py-2.5 font-medium text-white shadow-soft transition-colors hover:bg-leaf-600"
+        className="btn btn-primary mt-8"
       >
         {t.detailPage.notFoundCta}
       </Link>

@@ -1,5 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
+import { Mascot } from './ui/Mascot'
+
 interface Props {
   children: ReactNode
 }
@@ -37,9 +39,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       <div role="alert" className="mx-auto max-w-xl px-5 py-24 text-center">
-        <p aria-hidden="true" className="text-4xl">
-          🍂
-        </p>
+        <Mascot mood="sad" size={104} className="mx-auto" />
         <h1 className="font-display mt-4 text-2xl text-bark-800">
           問題が発生しました
         </h1>
@@ -48,13 +48,13 @@ export class ErrorBoundary extends Component<Props, State> {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="cursor-pointer rounded-pill bg-leaf-500 px-6 py-2.5 font-medium text-white shadow-soft transition-colors hover:bg-leaf-600"
+            className="btn btn-primary"
           >
             再読み込み
           </button>
           <a
             href="/"
-            className="rounded-pill border border-cream-300 bg-white px-6 py-2.5 text-bark-600 transition-colors hover:border-leaf-300"
+            className="btn btn-secondary"
           >
             ホームへ戻る
           </a>

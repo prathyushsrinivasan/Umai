@@ -1,36 +1,32 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { MotionConfig } from 'motion/react'
 import { Outlet, useLocation } from 'react-router-dom'
 
+import { useScrollPosition } from '../../hooks/useScrollPosition'
 import { SiteFooter } from './SiteFooter'
 import { SiteHeader } from './SiteHeader'
 
 /**
  * Shared page frame: header, routed page content, footer.
  *
- * The page content cross-fades between routes rather than snapping instantly — keyed
- * on the pathname so `AnimatePresence` sees a mount/unmount on every navigation, even
- * though `Outlet` itself is the same element across the whole route tree.
+ * Each route eases in as it mounts. There is deliberately no exit animation: `Outlet`
+ * always renders the *current* route, so animating the old wrapper out would mount the new
+ * page twice (and fetch its data twice) while it faded.
  */
 export function AppLayout() {
-  const location = useLocation()
+  const { pathname } = useLocation()
+  useScrollPosition()
 
   return (
-    <div className="flex min-h-svh flex-col">
-      <SiteHeader />
-      <main className="flex-1">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-          >
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-svh flex-col">
+        <SiteHeader />
+        <main className="flex-1">
+          <div key={pathname} className="animate-rise">
             <Outlet />
-          </motion.div>
-        </AnimatePresence>
-      </main>
-      <SiteFooter />
-    </div>
+          </div>
+        </main>
+        <SiteFooter />
+      </div>
+    </MotionConfig>
   )
 }

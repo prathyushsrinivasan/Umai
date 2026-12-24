@@ -27,3 +27,15 @@ it('uses server totals and requests the next page without fetching the whole dat
   await waitFor(() => expect(vi.mocked(searchRestaurants).mock.lastCall?.[0]).toMatchObject({ size: 24, page: 1 }))
   expect(await screen.findByText('Last restaurant')).toBeInTheDocument()
 })
+
+it('lists active filters and removes one without touching the others', async () => {
+  const user = userEvent.setup()
+  renderWithProviders(<RestaurantsPage />, { route: '/restaurants?vegetarianTypes=VEGAN_ONLY&priceRanges=BUDGET&page=2' })
+  await user.click(await screen.findByRole('button', { name: '「ヴィーガン専門」を外す' }))
+  await waitFor(() =>
+    expect(vi.mocked(searchRestaurants).mock.lastCall?.[0]).toMatchObject({
+      vegetarianTypes: undefined, priceRanges: ['BUDGET'], page: 0,
+    }),
+  )
+  expect(screen.queryByRole('button', { name: '「ヴィーガン専門」を外す' })).not.toBeInTheDocument()
+})

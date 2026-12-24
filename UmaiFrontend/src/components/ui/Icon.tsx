@@ -26,6 +26,12 @@ export type IconName =
   | 'phone'
   | 'clock'
   | 'filter'
+  | 'star'
+  | 'check'
+  | 'chevron-down'
+  | 'edit'
+  | 'yen'
+  | 'info'
 
 /** Path/shape markup per icon. Stroke icons inherit the shared attrs below; the leaf
  *  and sprout mix fill and stroke, so they set their own. */
@@ -86,7 +92,7 @@ const ICONS: Record<IconName, React.ReactNode> = {
     </>
   ),
   phone: (
-    <path d="M6 4h3l1.5 4-2 1.5a11 11 0 0 0 5 5l1.5-2 4 1.5V22a1 1 0 0 1-1 1A17 17 0 0 1 5 5a1 1 0 0 1 1-1Z" />
+    <path d="M5.2 4.5h3.3l1.7 4.3-2.1 1.5a11.5 11.5 0 0 0 5.6 5.6l1.5-2.1 4.3 1.7v3.3a1.5 1.5 0 0 1-1.6 1.5C10.5 19.8 4.2 13.5 3.7 6.1a1.5 1.5 0 0 1 1.5-1.6Z" />
   ),
   clock: (
     <>
@@ -95,6 +101,22 @@ const ICONS: Record<IconName, React.ReactNode> = {
     </>
   ),
   filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  star: (
+    <path
+      d="M12 3.6c.8 0 2.3 4.7 3 5.2s5.5.4 5.7 1.2-3.9 3.5-4.2 4.3 1.5 5.3.8 5.8-4.5-2.5-5.3-2.5-4.7 3-5.3 2.5 1.1-5 .8-5.8-4.4-3.5-4.2-4.3 5-.7 5.7-1.2 2.2-5.2 3-5.2Z"
+      fill="currentColor"
+    />
+  ),
+  check: <path d="M5 12.5c1.6 1.3 3 2.9 4.2 4.7C11.5 12.5 14.7 9 19 6.5" />,
+  'chevron-down': <path d="M6 9.5c2 2.3 4 4.2 6 5.5 2-1.5 4-3.4 6-5.5" />,
+  edit: <path d="M4.5 19.5l1-4.3L16 4.7a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7L8.8 18.5l-4.3 1ZM14 6.7l3.3 3.3" />,
+  yen: <path d="M6.5 4.5 12 12l5.5-7.5M12 12v8M7.5 12.5h9M7.5 16h9" />,
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11.2v5M12 7.8v.1" />
+    </>
+  ),
 }
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {

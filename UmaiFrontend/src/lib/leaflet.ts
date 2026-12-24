@@ -1,7 +1,7 @@
 import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
 
 import type { VegetarianType } from '../types/restaurant'
+import { VEGETARIAN_PIN_COLORS } from './pinColors'
 
 /**
  * Leaflet's default marker icons are referenced by relative URL, which breaks under
@@ -21,19 +21,6 @@ export const OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 
 /**
- * A colour per diet type, so the map reads at a glance: green shades for dedicated
- * (専門) veg/vegan places, warm accent colours for merely accommodating ones, and a
- * muted neutral when it's unknown. Kept in sync with the on-brand palette in index.css.
- */
-export const VEGETARIAN_PIN_COLORS: Record<VegetarianType, string> = {
-  VEGAN_ONLY: '#3a7c36', // leaf-600 — the strongest green
-  VEGETARIAN_ONLY: '#6eb565', // leaf-400
-  VEGAN_FRIENDLY: '#ec9a3c', // apricot-500
-  VEGETARIAN_FRIENDLY: '#c4577a', // berry-500
-  UNKNOWN: '#a89e8c', // bark-400
-}
-
-/**
  * The glyph inside the white disc: a small leaf in the diet colour for veg/vegan types,
  * or a plain dot for UNKNOWN. Colour + glyph together keep the pin types distinguishable
  * beyond colour alone.
@@ -44,8 +31,9 @@ function innerGlyph(type: VegetarianType, fill: string): string {
   }
   return `
     <g transform="translate(15,15)">
-      <path d="M0 -5.4C3.2 -2.9 3.2 2.9 0 5.4C-3.2 2.9 -3.2 -2.9 0 -5.4Z" fill="${fill}"/>
-      <path d="M0 -3.8V3.8" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round"/>
+      <path d="M4.8 -4.8C5.2 1 2.2 4.4 -1.2 4.2C-4.4 4 -4.8 0.4 -2.6 -1.9C-0.8 -3.8 1.8 -4.3 4.8 -4.8Z" fill="${fill}"/>
+      <path d="M-4.6 5C-3.2 2.2 -1 -0.3 2 -2.2" fill="none" stroke="${fill}" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M-2 2C-0.8 0.3 0.6 -1.2 2.2 -2.3" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round"/>
     </g>`
 }
 

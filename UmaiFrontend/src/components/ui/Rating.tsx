@@ -1,5 +1,6 @@
 import { useLanguage } from '../../i18n/useLanguage'
 import { formatRating } from '../../lib/labels'
+import { Icon } from './Icon'
 
 interface RatingProps {
   averageRating: number | null
@@ -24,16 +25,15 @@ export function Rating({
 }: RatingProps) {
   const { t } = useLanguage()
   const textSize = size === 'md' ? 'text-base' : 'text-sm'
+  const starSize = size === 'md' ? 'size-5' : 'size-4'
 
   const local = formatRating(averageRating)
   if (local !== null) {
     return (
-      <span className={`inline-flex items-baseline gap-1.5 ${textSize}`}>
-        <span aria-hidden="true" className="text-apricot-500">
-          ★
-        </span>
+      <span className={`inline-flex items-center gap-1.5 ${textSize}`}>
+        <Icon name="star" className={`${starSize} text-apricot-500`} />
         <span className="font-semibold text-bark-800">{local}</span>
-        <span className="text-bark-400">({t.rating.reviews(reviewCount)})</span>
+        <span className="text-bark-500">({t.rating.reviews(reviewCount)})</span>
         <span className="sr-only">{`${local} / 5 · ${t.rating.reviews(reviewCount)}`}</span>
       </span>
     )
@@ -43,12 +43,10 @@ export function Rating({
   if (google !== null) {
     return (
       <span className={`inline-flex items-center gap-1.5 ${textSize}`}>
-        <span aria-hidden="true" className="text-apricot-500">
-          ★
-        </span>
+        <Icon name="star" className={`${starSize} text-apricot-500`} />
         <span className="font-semibold text-bark-800">{google}</span>
         {googleRatingCount != null && (
-          <span className="text-bark-400">({t.rating.reviews(googleRatingCount)})</span>
+          <span className="text-bark-500">({t.rating.reviews(googleRatingCount)})</span>
         )}
         <span className="rounded-pill bg-cream-200 px-1.5 py-0.5 text-[10px] font-medium text-bark-600">
           {t.rating.google}
@@ -58,5 +56,5 @@ export function Rating({
     )
   }
 
-  return <span className={`${textSize} text-bark-400`}>{t.rating.none}</span>
+  return <span className={`${textSize} text-bark-500`}>{t.rating.none}</span>
 }

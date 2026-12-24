@@ -1,17 +1,16 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 
 import { ApiError } from '../api/client'
 import { createRestaurant, fetchAreas, fetchCategories } from '../api/restaurants'
 import { Chip } from '../components/ui/Chip'
+import { FieldShell, RequiredMark, TextField } from '../components/ui/Field'
+import type { IconName } from '../components/ui/Icon'
+import { SectionHeading } from '../components/ui/SectionHeading'
 import { useAsync } from '../hooks/useAsync'
-import {
-  FILTERABLE_VEGETARIAN_TYPES,
-  PRICE_RANGES,
-  PRICE_RANGE_LABELS,
-  VEGETARIAN_TYPE_LABELS,
-} from '../lib/labels'
+import { areaLabel, categoryLabel } from '../i18n/dataLabels'
+import { useLanguage } from '../i18n/useLanguage'
+import { FILTERABLE_VEGETARIAN_TYPES, PRICE_RANGES } from '../lib/labels'
 import type { PriceRange, VegetarianType } from '../types/restaurant'
 
 /**
@@ -22,6 +21,7 @@ import type { PriceRange, VegetarianType } from '../types/restaurant'
  */
 export function SubmitRestaurantPage() {
   const navigate = useNavigate()
+  const { lang, t } = useLanguage()
 
   const loadCategories = useCallback((signal: AbortSignal) => fetchCategories(signal), [])
   const loadAreas = useCallback((signal: AbortSignal) => fetchAreas(signal), [])
@@ -57,14 +57,14 @@ export function SubmitRestaurantPage() {
     setFieldErrors({})
 
     if (!vegetarianType) {
-      setError('ヴィーガン・ベジタリアン対応を選択してください。')
+      setError(t.submitPage.dietRequired)
       return
     }
 
     const lat = Number(latitude)
     const lon = Number(longitude)
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      setError('緯度・経度を数値で入力してください。')
+      setError(t.submitPage.coordinatesInvalid)
       return
     }
 
@@ -93,12 +93,12 @@ export function SubmitRestaurantPage() {
         const errors = cause.body?.fieldErrors ?? []
         if (errors.length > 0) {
           setFieldErrors(Object.fromEntries(errors.map((item) => [item.field, item.message])))
-          setError('入力内容を確認してください。')
+          setError(t.submitPage.checkFields)
         } else {
           setError(cause.message)
         }
       } else {
-        setError('送信に失敗しました。時間をおいてもう一度お試しください。')
+        setError(t.submitPage.failed)
       }
     } finally {
       setSubmitting(false)
@@ -106,48 +106,52 @@ export function SubmitRestaurantPage() {
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: 'easeOut' }}
-      className="mx-auto max-w-2xl px-5 py-10"
-    >
+    <div className="mx-auto max-w-2xl px-4 pt-8 sm:px-5">
       <header>
-        <h1 className="font-display text-3xl text-bark-800">レストラン追加</h1>
-        <p className="mt-1 text-sm text-bark-600">わかる範囲でどうぞ。</p>
+        <h1 className="font-display text-3xl text-bark-800">{t.submitPage.title}</h1>
+        <p className="mt-1 text-sm text-bark-600">{t.submitPage.subtitle}</p>
       </header>
 
-      <form onSubmit={handleSubmit} className="mt-8 space-y-6">
-        <Section title="基本情報">
+      <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+        <Section title={t.submitPage.basics} icon="plate">
           <TextField
             id="name"
-            label="店名"
+            label={t.submitPage.name}
             required
+            markRequired
             value={name}
             onChange={setName}
             maxLength={200}
             error={fieldErrors.name}
           />
 
-          <TextAreaField
+          <FieldShell
             id="description"
-            label="説明"
-            value={description}
-            onChange={setDescription}
-            maxLength={2000}
-            hint="お店の雰囲気やおすすめメニューなど（任意）"
+            label={t.submitPage.description}
+            hint={t.submitPage.descriptionHint}
             error={fieldErrors.description}
-          />
+          >
+            <textarea
+              id="description"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              maxLength={2000}
+              rows={4}
+              aria-invalid={fieldErrors.description ? true : undefined}
+              aria-describedby={fieldErrors.description ? 'description-error' : 'description-hint'}
+              className="field"
+            />
+          </FieldShell>
 
           <fieldset>
             <legend className="text-sm font-medium text-bark-600">
-              ヴィーガン・ベジタリアン対応 <Required />
+              {t.submitPage.diet} <RequiredMark />
             </legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {FILTERABLE_VEGETARIAN_TYPES.map((type) => (
                 <Chip
                   key={type}
-                  label={VEGETARIAN_TYPE_LABELS[type]}
+                  label={t.vegetarianType[type]}
                   selected={vegetarianType === type}
                   onClick={() => setVegetarianType(type)}
                 />
@@ -157,12 +161,12 @@ export function SubmitRestaurantPage() {
 
           {categories.data && (
             <fieldset>
-              <legend className="text-sm font-medium text-bark-600">料理ジャンル</legend>
+              <legend className="text-sm font-medium text-bark-600">{t.submitPage.categories}</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {categories.data.map((category) => (
                   <Chip
                     key={category.id}
-                    label={category.nameJa}
+                    label={categoryLabel(category, lang)}
                     selected={categorySlugs.includes(category.slug)}
                     onClick={() => toggleCategory(category.slug)}
                   />
@@ -172,10 +176,10 @@ export function SubmitRestaurantPage() {
           )}
         </Section>
 
-        <Section title="場所">
+        <Section title={t.submitPage.location} icon="pin">
           <TextField
             id="address"
-            label="住所"
+            label={t.submitPage.address}
             value={address}
             onChange={setAddress}
             maxLength={500}
@@ -183,31 +187,29 @@ export function SubmitRestaurantPage() {
           />
 
           {areas.data && (
-            <div>
-              <label htmlFor="area" className="block text-sm font-medium text-bark-600">
-                エリア
-              </label>
+            <FieldShell id="area" label={t.submitPage.area}>
               <select
                 id="area"
                 value={areaSlug}
                 onChange={(event) => setAreaSlug(event.target.value)}
-                className="mt-1.5 w-full rounded-cozy border border-cream-300 bg-white px-4 py-2.5 text-bark-800 focus:border-leaf-400 focus:outline-none focus:ring-3 focus:ring-leaf-100"
+                className="field"
               >
-                <option value="">選択しない</option>
+                <option value="">{t.submitPage.areaNone}</option>
                 {areas.data.map((area) => (
                   <option key={area.id} value={area.slug}>
-                    {area.nameJa}
+                    {areaLabel(area, lang)}
                   </option>
                 ))}
               </select>
-            </div>
+            </FieldShell>
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               id="latitude"
-              label="緯度"
+              label={t.submitPage.latitude}
               required
+              markRequired
               value={latitude}
               onChange={setLatitude}
               placeholder="35.6896"
@@ -216,8 +218,9 @@ export function SubmitRestaurantPage() {
             />
             <TextField
               id="longitude"
-              label="経度"
+              label={t.submitPage.longitude}
               required
+              markRequired
               value={longitude}
               onChange={setLongitude}
               placeholder="139.7006"
@@ -227,14 +230,14 @@ export function SubmitRestaurantPage() {
           </div>
         </Section>
 
-        <Section title="詳細情報（任意）">
+        <Section title={t.submitPage.details} icon="info">
           <fieldset>
-            <legend className="text-sm font-medium text-bark-600">価格帯</legend>
+            <legend className="text-sm font-medium text-bark-600">{t.submitPage.price}</legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {PRICE_RANGES.map((range) => (
                 <Chip
                   key={range}
-                  label={PRICE_RANGE_LABELS[range]}
+                  label={t.priceRange[range]}
                   selected={priceRange === range}
                   onClick={() => setPriceRange(priceRange === range ? null : range)}
                 />
@@ -244,17 +247,17 @@ export function SubmitRestaurantPage() {
 
           <TextField
             id="openingHours"
-            label="営業時間"
+            label={t.submitPage.hours}
             value={openingHours}
             onChange={setOpeningHours}
             maxLength={500}
-            placeholder="11:00-21:00（水曜定休）"
+            placeholder={t.submitPage.hoursPlaceholder}
             error={fieldErrors.openingHours}
           />
 
           <TextField
             id="websiteUrl"
-            label="Webサイト"
+            label={t.submitPage.website}
             type="url"
             value={websiteUrl}
             onChange={setWebsiteUrl}
@@ -264,7 +267,7 @@ export function SubmitRestaurantPage() {
 
           <TextField
             id="phone"
-            label="電話番号"
+            label={t.submitPage.phone}
             type="tel"
             value={phone}
             onChange={setPhone}
@@ -274,7 +277,7 @@ export function SubmitRestaurantPage() {
         </Section>
 
         {error && (
-          <p role="alert" className="rounded-cozy bg-apricot-300/25 px-4 py-3 text-sm text-bark-800">
+          <p role="alert" className="hand-drawn bg-apricot-100 px-4 py-3 text-sm text-bark-800">
             {error}
           </p>
         )}
@@ -282,116 +285,20 @@ export function SubmitRestaurantPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full cursor-pointer rounded-pill bg-leaf-500 py-3.5 text-lg text-white shadow-soft transition-colors hover:bg-leaf-600 disabled:cursor-not-allowed disabled:opacity-60"
+          className="btn btn-primary w-full py-3 text-lg"
         >
-          {submitting ? '送信中…' : 'このお店を登録する'}
+          {submitting ? t.submitPage.submitting : t.submitPage.submit}
         </button>
       </form>
-    </motion.div>
+    </div>
   )
 }
 
-function Required() {
+function Section({ title, icon, children }: { title: string; icon: IconName; children: React.ReactNode }) {
   return (
-    <span className="ml-1 text-xs text-berry-500" aria-label="必須">
-      必須
-    </span>
-  )
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-4 rounded-cozy border border-cream-200 bg-white p-6 shadow-soft">
-      <h2 className="text-lg font-semibold text-bark-800">{title}</h2>
+    <section className="card space-y-5 p-5 sm:p-6">
+      <SectionHeading icon={icon}>{title}</SectionHeading>
       {children}
     </section>
-  )
-}
-
-interface TextFieldProps {
-  id: string
-  label: string
-  value: string
-  onChange: (value: string) => void
-  type?: string
-  required?: boolean
-  maxLength?: number
-  placeholder?: string
-  inputMode?: 'text' | 'decimal'
-  hint?: string
-  error?: string
-}
-
-function TextField({ id, label, value, onChange, required, error, hint, ...rest }: TextFieldProps) {
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium text-bark-600">
-        {label}
-        {required && <Required />}
-      </label>
-      <input
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        required={required}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`mt-1.5 w-full rounded-cozy border px-4 py-2.5 text-bark-800 transition-colors focus:outline-none focus:ring-3 ${
-          error
-            ? 'border-berry-500 focus:ring-berry-500/20'
-            : 'border-cream-300 focus:border-leaf-400 focus:ring-leaf-100'
-        }`}
-        {...rest}
-      />
-      {error ? (
-        <p id={`${id}-error`} className="mt-1 text-xs text-berry-500">
-          {error}
-        </p>
-      ) : (
-        hint && (
-          <p id={`${id}-hint`} className="mt-1 text-xs text-bark-400">
-            {hint}
-          </p>
-        )
-      )}
-    </div>
-  )
-}
-
-interface TextAreaFieldProps {
-  id: string
-  label: string
-  value: string
-  onChange: (value: string) => void
-  maxLength?: number
-  hint?: string
-  error?: string
-}
-
-function TextAreaField({ id, label, value, onChange, maxLength, hint, error }: TextAreaFieldProps) {
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium text-bark-600">
-        {label}
-      </label>
-      <textarea
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        maxLength={maxLength}
-        rows={4}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        className="mt-1.5 w-full rounded-cozy border border-cream-300 px-4 py-3 text-bark-800 transition-colors focus:border-leaf-400 focus:outline-none focus:ring-3 focus:ring-leaf-100"
-      />
-      {error ? (
-        <p className="mt-1 text-xs text-berry-500">{error}</p>
-      ) : (
-        hint && (
-          <p id={`${id}-hint`} className="mt-1 text-xs text-bark-400">
-            {hint}
-          </p>
-        )
-      )}
-    </div>
   )
 }

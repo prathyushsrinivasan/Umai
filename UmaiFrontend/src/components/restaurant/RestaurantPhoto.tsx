@@ -1,23 +1,22 @@
 import { useState } from 'react'
 
-import { categoryLabel } from '../../i18n/dataLabels'
-import { useLanguage } from '../../i18n/useLanguage'
-import { Mascot } from '../ui/Mascot'
 import type { Category } from '../../types/restaurant'
+import { CuisineArt } from './CuisineArt'
 
 interface RestaurantPhotoProps {
   imageUrl: string | null
   name: string
   categories?: Category[]
   className?: string
+  /** Wide hero area: the fallback drawing fills the space instead of floating in it. */
+  banner?: boolean
 }
 
 /**
  * A restaurant's photo, with an on-brand fallback.
  *
  * Real photos are rare in the source data (OpenStreetMap almost never has one), so the
- * common case is the fallback: a soft cuisine-tinted panel with the leaf mark and the
- * restaurant's name. It is deliberately NOT a stock photo of some other restaurant —
+ * common case is the fallback: a hand-drawn dish for the restaurant's cuisine. It is deliberately NOT a stock photo of some other restaurant —
  * that would misrepresent a real place. If a real image URL is present but fails to
  * load, we fall back to the same panel rather than showing a broken image.
  *
@@ -25,9 +24,8 @@ interface RestaurantPhotoProps {
  * hardcoded `w-full` here, so callers can size this as a full-width banner, a
  * fixed-size thumbnail, or anything else without a class-conflict fight.
  */
-export function RestaurantPhoto({ imageUrl, name, categories, className = 'h-48 w-full' }: RestaurantPhotoProps) {
+export function RestaurantPhoto({ imageUrl, name, categories, className = 'h-48 w-full', banner = false }: RestaurantPhotoProps) {
   const [failed, setFailed] = useState(false)
-  const { lang } = useLanguage()
 
   if (imageUrl && !imageUrl.startsWith('/api/v1/restaurants/') && !failed) {
     return (
@@ -44,14 +42,5 @@ export function RestaurantPhoto({ imageUrl, name, categories, className = 'h-48 
     )
   }
 
-  const cuisine = categories?.[0] ? categoryLabel(categories[0], lang) : undefined
-  return (
-    <div
-      aria-hidden="true"
-      className={`flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-leaf-100 via-leaf-50 to-cream-100 ${className}`}
-    >
-      <Mascot mood="happy" size={34} />
-      <span className="px-3 text-center text-xs font-medium text-leaf-700/80">{cuisine ?? name}</span>
-    </div>
-  )
+  return <CuisineArt cuisine={categories?.[0]?.slug} seed={name} banner={banner} className={className} />
 }

@@ -1,18 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import type { SetStateAction } from 'react'
 
 import { fetchAreas, fetchCategories, searchRestaurants } from '../api/restaurants'
 import { RestaurantPhoto } from '../components/restaurant/RestaurantPhoto'
 import { Chip } from '../components/ui/Chip'
+import { DietBadge } from '../components/ui/DietBadge'
 import { Icon } from '../components/ui/Icon'
+import { Pagination } from '../components/ui/Pagination'
 import { Rating } from '../components/ui/Rating'
-import { EmptyState, ErrorState, LoadingState } from '../components/ui/States'
+import { SearchField } from '../components/ui/SearchField'
+import { CardSkeletonGrid, EmptyState, ErrorState } from '../components/ui/States'
 import { useAsync } from '../hooks/useAsync'
 import { areaLabel, categoryLabel } from '../i18n/dataLabels'
 import { useLanguage } from '../i18n/useLanguage'
 import { useRomanized } from '../i18n/useRomanized'
-import { FILTERABLE_VEGETARIAN_TYPES, PRICE_RANGES, VEGETARIAN_TYPE_STYLES } from '../lib/labels'
+import { FILTERABLE_VEGETARIAN_TYPES, PRICE_RANGES, PRICE_RANGE_SYMBOLS } from '../lib/labels'
+import { VEGETARIAN_PIN_COLORS } from '../lib/pinColors'
 import type { PriceRange, RestaurantSummary, VegetarianType } from '../types/restaurant'
 
 const PAGE_SIZE = 24
@@ -30,6 +34,8 @@ function toggle<T>(list: T[], value: T): T[] {
  */
 export function RestaurantsPage() {
   const { lang, t } = useLanguage()
+  const resultsRef = useRef<HTMLDivElement>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   const [params, setParams] = useSearchParams()
   const debouncedKeyword = params.get('keyword') ?? ''
@@ -71,8 +77,10 @@ export function RestaurantsPage() {
   function setMinRating(value: number | null) {
     setParams(current => { const next = new URLSearchParams(current); next.delete('page'); if (value === null) next.delete('minRating'); else next.set('minRating', String(value)); return next })
   }
-  function setPage(change: SetStateAction<number>) {
-    setParams(current => { const next = new URLSearchParams(current); const value = typeof change === 'function' ? change(page) : change; next.set('page', String(value)); return next })
+  function setPage(value: number) {
+    setParams(current => { const next = new URLSearchParams(current); next.set('page', String(value)); return next })
+    // The pager sits below the grid, so the new page would otherwise open at its end.
+    resultsRef.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
   }
 
   const loadCategories = useCallback((signal: AbortSignal) => fetchCategories(signal), [])
@@ -105,163 +113,207 @@ export function RestaurantsPage() {
     representative: restaurant, branchCount: restaurant.branchCount ?? 1,
   })), [results.data])
   const totalPages = Math.max(1, results.data?.totalPages ?? 1)
-  const pageGroups = groups
 
-  const hasActiveFilters = Boolean(
-    debouncedKeyword || dietTypes.length || categorySlugs.length || areaSlugs.length || priceRanges.length || minRating,
-  )
+  // One removable pill per active filter, so what is applied stays visible even when the
+  // filter panel is closed or scrolled away.
+  const activeFilters = [
+    ...(debouncedKeyword ? [{ key: 'keyword', label: debouncedKeyword, remove: () => setKeyword('') }] : []),
+    ...dietTypes.map((type) => ({
+      key: type,
+      label: t.vegetarianType[type],
+      remove: () => setDietTypes((current) => toggle(current, type)),
+    })),
+    ...categorySlugs.map((slug) => {
+      const category = categories.data?.find((c) => c.slug === slug)
+      return {
+        key: `category-${slug}`,
+        label: category ? categoryLabel(category, lang) : slug,
+        remove: () => setCategorySlugs((current) => toggle(current, slug)),
+      }
+    }),
+    ...areaSlugs.map((slug) => {
+      const area = areas.data?.find((a) => a.slug === slug)
+      return {
+        key: `area-${slug}`,
+        label: area ? areaLabel(area, lang) : slug,
+        remove: () => setAreaSlugs((current) => toggle(current, slug)),
+      }
+    }),
+    ...priceRanges.map((range) => ({
+      key: range,
+      label: t.priceRange[range],
+      remove: () => setPriceRanges((current) => toggle(current, range)),
+    })),
+    ...(minRating ? [{ key: 'rating', label: t.browsePage.ratingAtLeast(minRating), remove: () => setMinRating(null) }] : []),
+  ]
 
   function clearFilters() { setKeyword(''); setParams({}) }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-5">
+    <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-5 sm:pt-8">
       <Link
         to="/"
-        className="inline-flex items-center gap-1 text-sm text-bark-400 transition-colors hover:text-leaf-600"
+        className="inline-flex items-center gap-1 text-sm text-bark-500 transition-colors hover:text-leaf-600"
       >
         <Icon name="arrow-right" className="size-3.5 rotate-180" />
         {t.browsePage.backToMap}
       </Link>
 
-      <header className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="font-display text-2xl text-bark-800 sm:text-3xl">{t.browsePage.title}</h1>
-        <p className="text-sm text-bark-400">{t.browsePage.subtitle}</p>
+      <header className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h1 className="font-display crayon-underline text-3xl text-bark-800">{t.browsePage.title}</h1>
+        <p className="text-sm text-bark-500">{t.browsePage.subtitle}</p>
       </header>
 
-      <div className="mt-5 space-y-4 rounded-cozy border border-cream-200 bg-white p-4 shadow-soft sm:p-5">
-        <div className="relative max-w-xl">
-          <Icon
-            name="search"
-            className="pointer-events-none absolute left-4 top-1/2 size-4.5 -translate-y-1/2 text-bark-400"
-          />
-          <input
-            type="search"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            placeholder={t.browsePage.searchPlaceholder}
-            aria-label={t.browsePage.searchAriaLabel}
-            className="w-full rounded-pill border border-cream-300 bg-white py-2.5 pl-11 pr-4 text-bark-800 transition-colors placeholder:text-bark-400 focus:border-leaf-400 focus:outline-none focus:ring-3 focus:ring-leaf-100"
-          />
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-8">
+        <div className="card p-4 lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto lg:p-5 thin-scrollbar">
+          <div className="flex gap-2.5">
+            <SearchField
+              value={keyword}
+              onChange={setKeyword}
+              placeholder={t.browsePage.searchPlaceholder}
+              label={t.browsePage.searchAriaLabel}
+              className="min-w-0 flex-1"
+            />
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-controls="browse-filters"
+              className="btn btn-secondary shrink-0 px-4 lg:hidden"
+            >
+              <Icon name="filter" className="size-4.5" />
+              <span className="max-sm:sr-only">{t.browsePage.filters}</span>
+            </button>
+          </div>
+
+          <div id="browse-filters" className={`mt-5 space-y-5 lg:block ${filtersOpen ? '' : 'hidden'}`}>
+            <FilterGroup heading={t.browsePage.dietHeading}>
+              {FILTERABLE_VEGETARIAN_TYPES.map((type) => (
+                <Chip
+                  key={type}
+                  label={t.vegetarianType[type]}
+                  selected={dietTypes.includes(type)}
+                  onClick={() => setDietTypes((current) => toggle(current, type))}
+                  leading={
+                    <span
+                      aria-hidden="true"
+                      className="size-2.5 rounded-full ring-2 ring-white/70"
+                      style={{ backgroundColor: VEGETARIAN_PIN_COLORS[type] }}
+                    />
+                  }
+                />
+              ))}
+            </FilterGroup>
+
+            {categories.data && categories.data.length > 0 && (
+              <FilterGroup heading={t.browsePage.categoryHeading}>
+                {categories.data.map((c) => (
+                  <Chip
+                    key={c.id}
+                    label={categoryLabel(c, lang)}
+                    selected={categorySlugs.includes(c.slug)}
+                    onClick={() => setCategorySlugs((current) => toggle(current, c.slug))}
+                  />
+                ))}
+              </FilterGroup>
+            )}
+
+            {areas.data && areas.data.length > 0 && (
+              <FilterGroup heading={t.browsePage.areaHeading}>
+                {areas.data.map((a) => (
+                  <Chip
+                    key={a.id}
+                    label={areaLabel(a, lang)}
+                    selected={areaSlugs.includes(a.slug)}
+                    onClick={() => setAreaSlugs((current) => toggle(current, a.slug))}
+                  />
+                ))}
+              </FilterGroup>
+            )}
+
+            <FilterGroup heading={t.browsePage.priceHeading}>
+              {PRICE_RANGES.map((range) => (
+                <Chip
+                  key={range}
+                  label={t.priceRange[range]}
+                  selected={priceRanges.includes(range)}
+                  onClick={() => setPriceRanges((current) => toggle(current, range))}
+                />
+              ))}
+            </FilterGroup>
+
+            <FilterGroup heading={t.browsePage.ratingHeading}>
+              <Chip label={t.browsePage.ratingAny} selected={minRating === null} onClick={() => setMinRating(null)} />
+              {RATING_OPTIONS.map((stars) => (
+                <Chip
+                  key={stars}
+                  label={t.browsePage.ratingAtLeast(stars)}
+                  selected={minRating === stars}
+                  onClick={() => setMinRating(stars)}
+                />
+              ))}
+            </FilterGroup>
+          </div>
         </div>
 
-        <FilterGroup heading={t.browsePage.dietHeading}>
-          {FILTERABLE_VEGETARIAN_TYPES.map((type) => (
-            <Chip
-              key={type}
-              label={t.vegetarianType[type]}
-              selected={dietTypes.includes(type)}
-              onClick={() => setDietTypes((current) => toggle(current, type))}
-            />
-          ))}
-        </FilterGroup>
-
-        {categories.data && categories.data.length > 0 && (
-          <FilterGroup heading={t.browsePage.categoryHeading}>
-            {categories.data.map((c) => (
-              <Chip
-                key={c.id}
-                label={categoryLabel(c, lang)}
-                selected={categorySlugs.includes(c.slug)}
-                onClick={() => setCategorySlugs((current) => toggle(current, c.slug))}
-              />
-            ))}
-          </FilterGroup>
-        )}
-
-        {areas.data && areas.data.length > 0 && (
-          <FilterGroup heading={t.browsePage.areaHeading}>
-            {areas.data.map((a) => (
-              <Chip
-                key={a.id}
-                label={areaLabel(a, lang)}
-                selected={areaSlugs.includes(a.slug)}
-                onClick={() => setAreaSlugs((current) => toggle(current, a.slug))}
-              />
-            ))}
-          </FilterGroup>
-        )}
-
-        <FilterGroup heading={t.browsePage.priceHeading}>
-          {PRICE_RANGES.map((range) => (
-            <Chip
-              key={range}
-              label={t.priceRange[range]}
-              selected={priceRanges.includes(range)}
-              onClick={() => setPriceRanges((current) => toggle(current, range))}
-            />
-          ))}
-        </FilterGroup>
-
-        <FilterGroup heading={t.browsePage.ratingHeading}>
-          <Chip label={t.browsePage.ratingAny} selected={minRating === null} onClick={() => setMinRating(null)} />
-          {RATING_OPTIONS.map((stars) => (
-            <Chip
-              key={stars}
-              label={t.browsePage.ratingAtLeast(stars)}
-              selected={minRating === stars}
-              onClick={() => setMinRating(stars)}
-            />
-          ))}
-        </FilterGroup>
-
-        {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="cursor-pointer text-sm text-bark-400 underline-offset-2 hover:text-berry-500 hover:underline"
-          >
-            {t.browsePage.clearFilters}
-          </button>
-        )}
-      </div>
-
-      <div className="mt-6">
-        {results.loading && <LoadingState />}
-        {results.error && <ErrorState onRetry={results.reload} />}
-
-        {results.data && !results.loading && !results.error && (
-          <>
-            <p className="text-sm text-bark-400">{t.browsePage.resultCount(results.data.totalElements)}</p>
-
-            {pageGroups.length === 0 ? (
-              <div className="mt-4">
-                <EmptyState title={t.browsePage.noResults} />
-              </div>
-            ) : (
-              <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {pageGroups.map((group) => (
-                  <li key={group.representative.id}>
-                    <BrowseCard restaurant={group.representative} branchCount={group.branchCount} />
-                  </li>
-                ))}
-              </ul>
+        <div ref={resultsRef} aria-busy={results.loading} className="min-w-0 scroll-mt-20">
+          <div className="mb-4 flex min-h-8 flex-wrap items-center gap-2">
+            {results.data && !results.error && (
+              <p role="status" className="mr-2 font-display text-lg text-bark-800">
+                {t.browsePage.resultCount(results.data.totalElements)}
+              </p>
             )}
-
-            {totalPages > 1 && (
-              <div className="mt-6 flex items-center justify-center gap-4">
-                <button
-                  type="button"
-                  disabled={page === 0}
-                  onClick={() => setPage((current) => current - 1)}
-                  className="cursor-pointer rounded-pill border border-cream-300 bg-white px-4 py-2 text-sm text-bark-600 transition-colors hover:border-leaf-300 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {t.browsePage.previous}
-                </button>
-                <span className="text-sm text-bark-400">
-                  {t.browsePage.pageOf(page + 1, totalPages)}
-                </span>
-                <button
-                  type="button"
-                  disabled={page >= totalPages - 1}
-                  onClick={() => setPage((current) => current + 1)}
-                  className="cursor-pointer rounded-pill border border-cream-300 bg-white px-4 py-2 text-sm text-bark-600 transition-colors hover:border-leaf-300 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {t.browsePage.next}
-                </button>
-              </div>
+            {activeFilters.map((filter) => (
+              <button
+                key={filter.key}
+                type="button"
+                onClick={filter.remove}
+                aria-label={t.browsePage.removeFilter(filter.label)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-pill bg-leaf-100 py-1 pl-3 pr-2 text-xs font-medium text-leaf-700 transition-colors hover:bg-leaf-200"
+              >
+                {filter.label}
+                <Icon name="close" className="size-3.5" />
+              </button>
+            ))}
+            {activeFilters.length > 0 && (
+              <button type="button" onClick={clearFilters} className="text-link text-xs">
+                {t.browsePage.clearFilters}
+              </button>
             )}
-          </>
-        )}
+          </div>
+
+          {results.error && <ErrorState onRetry={results.reload} />}
+          {results.loading && !results.data && <CardSkeletonGrid count={9} />}
+
+          {/* While a new query loads, the previous cards stay put and dim, so changing a
+              filter does not flash the page empty. */}
+          {results.data && !results.error && (
+            <div className={`transition-opacity duration-200 ${results.loading ? 'pointer-events-none opacity-50' : ''}`}>
+              {groups.length === 0 ? (
+                <EmptyState title={t.browsePage.noResults}>
+                  {activeFilters.length > 0 && (
+                    <button type="button" onClick={clearFilters} className="btn btn-secondary btn-sm">
+                      {t.browsePage.clearFilters}
+                    </button>
+                  )}
+                </EmptyState>
+              ) : (
+                <ul className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  {groups.map((group, index) => (
+                    <li
+                      key={group.representative.id}
+                      className="animate-rise"
+                      style={{ animationDelay: `${Math.min(index, 11) * 30}ms` }}
+                    >
+                      <BrowseCard restaurant={group.representative} branchCount={group.branchCount} index={index} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -269,54 +321,55 @@ export function RestaurantsPage() {
 
 function FilterGroup({ heading, children }: { heading: string; children: React.ReactNode }) {
   return (
-    <div>
-      <h2 className="text-xs font-medium uppercase tracking-wide text-bark-400">{heading}</h2>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">{children}</div>
-    </div>
+    <section>
+      <h2 className="text-xs font-medium text-bark-500">{heading}</h2>
+      <div className="mt-2 flex flex-wrap gap-1.5">{children}</div>
+    </section>
   )
 }
 
-function BrowseCard({ restaurant, branchCount }: { restaurant: RestaurantSummary; branchCount: number }) {
+function BrowseCard({ restaurant, branchCount, index }: { restaurant: RestaurantSummary; branchCount: number; index: number }) {
   const { lang, t } = useLanguage()
   const name = useRomanized(restaurant.name)
+  const cuisines = restaurant.categories.map((c) => categoryLabel(c, lang)).join('・')
 
   return (
     <Link
       to={`/restaurants/${restaurant.id}`}
-      className="hand-drawn crayon-border flex h-full flex-col overflow-hidden border border-cream-200 bg-white shadow-soft transition-colors hover:border-leaf-300"
+      className={`card card-interactive group flex h-full flex-col overflow-hidden ${index % 2 ? 'hand-drawn-alt' : ''}`}
     >
-      <RestaurantPhoto
-        imageUrl={restaurant.imageUrl}
-        name={restaurant.name}
-        categories={restaurant.categories}
-        className="h-36 w-full"
-      />
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`inline-block w-fit rounded-pill px-2.5 py-0.5 text-xs font-medium ${VEGETARIAN_TYPE_STYLES[restaurant.vegetarianType]}`}
-          >
-            {t.vegetarianType[restaurant.vegetarianType]}
-          </span>
-          {branchCount > 1 && (
-            <span className="rounded-pill bg-apricot-300/40 px-2 py-0.5 text-[11px] font-medium text-bark-600">
-              {t.home.branches(branchCount)}
+      <div className="overflow-hidden border-b-2 border-cream-200">
+        <RestaurantPhoto
+          imageUrl={restaurant.imageUrl}
+          name={restaurant.name}
+          categories={restaurant.categories}
+          className="h-40 w-full transition-transform duration-300 ease-out group-hover:scale-104"
+        />
+      </div>
+      <div className="flex flex-1 flex-col p-4 pt-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <DietBadge type={restaurant.vegetarianType} />
+          {branchCount > 1 && <span className="text-xs text-bark-500">{t.home.branches(branchCount)}</span>}
+        </div>
+        <span className="mt-2 line-clamp-2 font-display text-lg leading-snug text-bark-800 transition-colors group-hover:text-leaf-600">
+          {name}
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-bark-500">
+          {restaurant.area && (
+            <span className="flex items-center gap-1">
+              <Icon name="pin" className="size-3.5 shrink-0" />
+              {areaLabel(restaurant.area, lang)}
             </span>
           )}
-        </div>
-        <span className="font-display text-bark-800">{name}</span>
-        {restaurant.area && (
-          <span className="flex items-center gap-1 text-xs text-bark-400">
-            <Icon name="pin" className="size-3.5 shrink-0" />
-            {areaLabel(restaurant.area, lang)}
-          </span>
-        )}
-        {restaurant.categories.length > 0 && (
-          <span className="text-xs text-bark-600">
-            {restaurant.categories.map((c) => categoryLabel(c, lang)).join('・')}
-          </span>
-        )}
-        <div className="mt-auto pt-1">
+          {cuisines && <span>{cuisines}</span>}
+          {restaurant.priceRange && (
+            <span title={t.priceRange[restaurant.priceRange]}>
+              <span aria-hidden="true">{PRICE_RANGE_SYMBOLS[restaurant.priceRange]}</span>
+              <span className="sr-only">{t.priceRange[restaurant.priceRange]}</span>
+            </span>
+          )}
+        </span>
+        <div className="mt-auto pt-3">
           <Rating
             averageRating={restaurant.averageRating}
             reviewCount={restaurant.reviewCount}

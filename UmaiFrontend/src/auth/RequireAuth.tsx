@@ -1,7 +1,9 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 
+import { Mascot } from '../components/ui/Mascot'
 import { LoadingState } from '../components/ui/States'
+import { useLanguage } from '../i18n/useLanguage'
 import { useAuth } from './useAuth'
 
 interface RequireAuthProps {
@@ -22,6 +24,7 @@ interface RequireAuthProps {
 export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps) {
   const { isAuthenticated, initialising, user } = useAuth()
   const location = useLocation()
+  const { t } = useLanguage()
 
   // Waiting for the stored session avoids bouncing an authenticated user to login.
   if (initialising) return <LoadingState />
@@ -35,11 +38,9 @@ export function RequireAuth({ children, requireAdmin = false }: RequireAuthProps
     // suggest the wrong remedy.
     return (
       <div className="mx-auto max-w-xl px-5 py-24 text-center">
-        <p aria-hidden="true" className="text-4xl">
-          🔒
-        </p>
-        <h1 className="mt-4 text-2xl font-bold text-bark-800">権限がありません</h1>
-        <p className="mt-3 text-bark-600">このページは管理者のみが利用できます。</p>
+        <Mascot mood="sad" size={104} className="mx-auto" />
+        <h1 className="font-display mt-4 text-3xl text-bark-800">{t.auth.forbiddenTitle}</h1>
+        <p className="mt-3 text-bark-600">{t.auth.forbiddenBody}</p>
       </div>
     )
   }

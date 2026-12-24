@@ -24,6 +24,7 @@ export interface Translations {
     detailCta: string
     markerCta: string
     branches: (count: number) => string
+    showMore: (remaining: number) => string
   }
   vegetarianType: Record<VegetarianType, string>
   priceRange: Record<PriceRange, string>
@@ -40,7 +41,93 @@ export interface Translations {
     emptyDescription: string
   }
   footer: {
+    navLabel: string
     mapCredit: string
+  }
+  nav: {
+    mainLabel: string
+    mobileLabel: string
+    map: string
+    browse: string
+    add: string
+    login: string
+    logout: string
+    moderation: string
+    toggleMenu: string
+  }
+  reviews: {
+    heading: string
+    count: (count: number) => string
+    signInPrompt: string
+    signInCta: string
+    loading: string
+    empty: string
+    you: string
+    edited: string
+    more: (remaining: number) => string
+    outOfFive: (rating: number) => string
+    points: (rating: number) => string
+    notSelected: string
+    alreadyReviewed: string
+    edit: string
+    remove: string
+    ratingLabel: string
+    ratingRequired: string
+    commentLabel: string
+    commentPlaceholder: string
+    submitting: string
+    update: string
+    post: string
+    cancel: string
+    submitFailed: string
+    deleteFailed: string
+  }
+  auth: {
+    login: string
+    register: string
+    loginIntro: string
+    registerIntro: string
+    tabsLabel: string
+    username: string
+    usernameHint: string
+    email: string
+    password: string
+    passwordHint: string
+    submitting: string
+    createAccount: string
+    networkError: string
+    backHome: string
+    forbiddenTitle: string
+    forbiddenBody: string
+  }
+  submitPage: {
+    title: string
+    subtitle: string
+    basics: string
+    location: string
+    details: string
+    required: string
+    name: string
+    description: string
+    descriptionHint: string
+    diet: string
+    categories: string
+    address: string
+    area: string
+    areaNone: string
+    latitude: string
+    longitude: string
+    price: string
+    hours: string
+    hoursPlaceholder: string
+    website: string
+    phone: string
+    submit: string
+    submitting: string
+    dietRequired: string
+    coordinatesInvalid: string
+    checkFields: string
+    failed: string
   }
   notFoundPage: {
     title: string
@@ -86,6 +173,8 @@ export interface Translations {
     ratingAny: string
     ratingAtLeast: (stars: number) => string
     clearFilters: string
+    filters: string
+    removeFilter: (label: string) => string
     resultCount: (count: number) => string
     noResults: string
     previous: string
@@ -117,6 +206,7 @@ export const translations: Record<Language, Translations> = {
       detailCta: '詳細',
       markerCta: '見てみる',
       branches: (count: number) => `${count}店舗`,
+      showMore: (remaining: number) => `さらに表示（残り${remaining}件）`,
     },
     vegetarianType: {
       VEGAN_ONLY: 'ヴィーガン専門',
@@ -143,7 +233,93 @@ export const translations: Record<Language, Translations> = {
       emptyDescription: '条件を変えて、もう一度お試しください。',
     },
     footer: {
+      navLabel: 'フッターナビゲーション',
       mapCredit: '地図データ © OpenStreetMap contributors',
+    },
+    nav: {
+      mainLabel: 'メインナビゲーション',
+      mobileLabel: 'モバイルナビゲーション',
+      map: '地図',
+      browse: 'お店一覧',
+      add: 'お店を追加',
+      login: 'ログイン',
+      logout: 'ログアウト',
+      moderation: 'モデレーション',
+      toggleMenu: 'メニューを開閉',
+    },
+    reviews: {
+      heading: 'レビュー',
+      count: (count: number) => `${count}件`,
+      signInPrompt: '評価や口コミを投稿するにはログインが必要です。',
+      signInCta: 'ログイン / 新規登録',
+      loading: 'レビューを読み込んでいます…',
+      empty: 'まだレビューがありません',
+      you: 'あなた',
+      edited: '（編集済み）',
+      more: (remaining: number) => `さらに表示（残り${remaining}件）`,
+      outOfFive: (rating: number) => `5点満点中${rating}点`,
+      points: (rating: number) => `${rating}点`,
+      notSelected: '未選択',
+      alreadyReviewed: 'このお店にはレビューを投稿済みです。',
+      edit: '編集する',
+      remove: '削除する',
+      ratingLabel: '評価',
+      ratingRequired: '評価を選択してください。',
+      commentLabel: '口コミ（任意）',
+      commentPlaceholder: '感想をどうぞ（任意）',
+      submitting: '送信中…',
+      update: '更新する',
+      post: '投稿する',
+      cancel: 'キャンセル',
+      submitFailed: '送信に失敗しました。もう一度お試しください。',
+      deleteFailed: '削除に失敗しました。',
+    },
+    auth: {
+      login: 'ログイン',
+      register: '新規登録',
+      loginIntro: 'ログインして、評価や口コミを投稿しましょう。',
+      registerIntro: 'アカウントを作成すると、お店の評価や登録ができます。',
+      tabsLabel: 'ログインまたは新規登録',
+      username: 'ユーザー名',
+      usernameHint: '2〜50文字。他の利用者に表示されます。',
+      email: 'メールアドレス',
+      password: 'パスワード',
+      passwordHint: '8文字以上で入力してください。',
+      submitting: '送信中…',
+      createAccount: 'アカウントを作成',
+      networkError: '通信に失敗しました。時間をおいてもう一度お試しください。',
+      backHome: 'ホームへ戻る',
+      forbiddenTitle: '権限がありません',
+      forbiddenBody: 'このページは管理者のみが利用できます。',
+    },
+    submitPage: {
+      title: 'レストラン追加',
+      subtitle: 'わかる範囲でどうぞ。',
+      basics: '基本情報',
+      location: '場所',
+      details: '詳細情報（任意）',
+      required: '必須',
+      name: '店名',
+      description: '説明',
+      descriptionHint: 'お店の雰囲気やおすすめメニューなど（任意）',
+      diet: 'ヴィーガン・ベジタリアン対応',
+      categories: '料理ジャンル',
+      address: '住所',
+      area: 'エリア',
+      areaNone: '選択しない',
+      latitude: '緯度',
+      longitude: '経度',
+      price: '価格帯',
+      hours: '営業時間',
+      hoursPlaceholder: '11:00-21:00（水曜定休）',
+      website: 'Webサイト',
+      phone: '電話番号',
+      submit: 'このお店を登録する',
+      submitting: '送信中…',
+      dietRequired: 'ヴィーガン・ベジタリアン対応を選択してください。',
+      coordinatesInvalid: '緯度・経度を数値で入力してください。',
+      checkFields: '入力内容を確認してください。',
+      failed: '送信に失敗しました。時間をおいてもう一度お試しください。',
     },
     notFoundPage: {
       title: 'ページが見つかりませんでした',
@@ -189,6 +365,8 @@ export const translations: Record<Language, Translations> = {
       ratingAny: '指定なし',
       ratingAtLeast: (stars: number) => `★${stars}以上`,
       clearFilters: '絞り込みをリセット',
+      filters: '絞り込み',
+      removeFilter: (label: string) => `「${label}」を外す`,
       resultCount: (count: number) => `${count}件のお店`,
       noResults: '条件に合うお店が見つかりませんでした',
       previous: '前へ',
@@ -218,6 +396,7 @@ export const translations: Record<Language, Translations> = {
       detailCta: 'Details',
       markerCta: 'Take a look',
       branches: (count: number) => (count === 1 ? '1 branch' : `${count} branches`),
+      showMore: (remaining: number) => `Show more (${remaining} left)`,
     },
     vegetarianType: {
       VEGAN_ONLY: 'Vegan only',
@@ -234,7 +413,7 @@ export const translations: Record<Language, Translations> = {
     rating: {
       none: 'No ratings yet',
       google: 'Google',
-      reviews: (count: number) => `${count} reviews`,
+      reviews: (count: number) => (count === 1 ? '1 review' : `${count} reviews`),
     },
     states: {
       loading: 'Loading…',
@@ -244,7 +423,93 @@ export const translations: Record<Language, Translations> = {
       emptyDescription: 'Try adjusting your filters and searching again.',
     },
     footer: {
+      navLabel: 'Footer navigation',
       mapCredit: 'Map data © OpenStreetMap contributors',
+    },
+    nav: {
+      mainLabel: 'Main navigation',
+      mobileLabel: 'Mobile navigation',
+      map: 'Map',
+      browse: 'All restaurants',
+      add: 'Add a restaurant',
+      login: 'Log in',
+      logout: 'Log out',
+      moderation: 'Moderation',
+      toggleMenu: 'Open or close the menu',
+    },
+    reviews: {
+      heading: 'Reviews',
+      count: (count: number) => `${count}`,
+      signInPrompt: 'Log in to rate this restaurant or write a review.',
+      signInCta: 'Log in or sign up',
+      loading: 'Loading reviews…',
+      empty: 'No reviews yet',
+      you: 'You',
+      edited: ' (edited)',
+      more: (remaining: number) => `Show more (${remaining} left)`,
+      outOfFive: (rating: number) => `${rating} out of 5`,
+      points: (rating: number) => (rating === 1 ? '1 star' : `${rating} stars`),
+      notSelected: 'Not rated',
+      alreadyReviewed: 'You have already reviewed this restaurant.',
+      edit: 'Edit',
+      remove: 'Delete',
+      ratingLabel: 'Rating',
+      ratingRequired: 'Choose a rating first.',
+      commentLabel: 'Comment (optional)',
+      commentPlaceholder: 'What was it like?',
+      submitting: 'Sending…',
+      update: 'Update review',
+      post: 'Post review',
+      cancel: 'Cancel',
+      submitFailed: 'Your review could not be sent. Please try again.',
+      deleteFailed: 'Your review could not be deleted.',
+    },
+    auth: {
+      login: 'Log in',
+      register: 'Sign up',
+      loginIntro: 'Log in to rate restaurants and write reviews.',
+      registerIntro: 'Create an account to rate and add restaurants.',
+      tabsLabel: 'Log in or sign up',
+      username: 'Username',
+      usernameHint: '2–50 characters. Other people will see this.',
+      email: 'Email',
+      password: 'Password',
+      passwordHint: 'At least 8 characters.',
+      submitting: 'Sending…',
+      createAccount: 'Create account',
+      networkError: 'Could not connect. Please try again shortly.',
+      backHome: 'Back to home',
+      forbiddenTitle: 'You don’t have access',
+      forbiddenBody: 'Only administrators can use this page.',
+    },
+    submitPage: {
+      title: 'Add a restaurant',
+      subtitle: 'Fill in whatever you know.',
+      basics: 'The basics',
+      location: 'Location',
+      details: 'Details (optional)',
+      required: 'Required',
+      name: 'Name',
+      description: 'Description',
+      descriptionHint: 'The atmosphere, favourite dishes, and so on (optional)',
+      diet: 'Vegan / vegetarian options',
+      categories: 'Cuisine',
+      address: 'Address',
+      area: 'Area',
+      areaNone: 'None',
+      latitude: 'Latitude',
+      longitude: 'Longitude',
+      price: 'Price range',
+      hours: 'Opening hours',
+      hoursPlaceholder: '11:00-21:00 (closed Wednesdays)',
+      website: 'Website',
+      phone: 'Phone',
+      submit: 'Add this restaurant',
+      submitting: 'Sending…',
+      dietRequired: 'Choose the vegan / vegetarian options.',
+      coordinatesInvalid: 'Enter latitude and longitude as numbers.',
+      checkFields: 'Please check the highlighted fields.',
+      failed: 'This could not be sent. Please try again shortly.',
     },
     notFoundPage: {
       title: 'Page not found',
@@ -290,7 +555,9 @@ export const translations: Record<Language, Translations> = {
       ratingAny: 'Any',
       ratingAtLeast: (stars: number) => `${stars}+ stars`,
       clearFilters: 'Clear filters',
-      resultCount: (count: number) => `${count} restaurants`,
+      filters: 'Filters',
+      removeFilter: (label: string) => `Remove ${label}`,
+      resultCount: (count: number) => (count === 1 ? '1 restaurant' : `${count} restaurants`),
       noResults: 'No restaurants match your filters',
       previous: 'Previous',
       next: 'Next',
